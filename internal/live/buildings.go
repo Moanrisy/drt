@@ -35,7 +35,7 @@ var layout = [36]building{
 	{true, 3, 0, 3, 1, 6269, -2240, true}, {true, 3, 0, 3, 2, 6400, 384, true}, {true, 3, 0, 3, 3, 6336, 3032, true},
 	{true, 3, 0, 2, 4, 4944, 4776, true}, {true, 3, 0, 2, 4, 5280, 4432, true},
 	{true, 3, 1, 1, 1, 3898, 5496, true}, {true, 3, 1, 1, 1, 3894, 6025, true},
-	{true, 3, 1, 2, 1, 4336, 4183, true}, {true, 3, 1, 2, 1, 4702, 3824, true},
+	{true, 3, 1, 2, 1, 4702, 3824, true}, {true, 3, 1, 2, 1, 4336, 4183, true},
 	{true, 3, 1, 3, 1, 6592, 3392, true}, {true, 3, 1, 3, 1, 6064, 3376, true},
 	{true, 3, 2, 0, 0, 5528, 5000, true},
 }
@@ -64,12 +64,13 @@ func (t *tracker) updateBuildings(st *steam.Stats) (out []game.Building, fallen 
 			copy(t.buildings, layout[:])
 		}
 	}
-	scale := worldScale(list)
+	proj := project(list)
 	for i, b := range list {
 		k := &t.buildings[i]
 		was := k.known && k.alive
 		if b.Team == steam.TeamRadiant || b.Team == steam.TeamDire {
-			*k = building{true, b.Team, b.Type, b.Lane, b.Tier, b.X * scale, b.Y * scale, true}
+			x, y := proj.world(b.X, b.Y)
+			*k = building{true, b.Team, b.Type, b.Lane, b.Tier, x, y, true}
 		}
 		k.alive = !b.Destroyed
 		if was && !k.alive && !fresh {

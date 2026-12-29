@@ -66,8 +66,10 @@ func TestUpdateRecordedMatch(t *testing.T) {
 // have it. Lane towers were moved by later patches, bases were not.
 func TestCoordinates(t *testing.T) {
 	st := realtime(t)
-	require.InDelta(t, steamScale, worldScale(st.Buildings), 2)
-	require.EqualValues(t, steamScale, worldScale(nil))
+	require.Equal(t, known, project(nil))
+	old := project(st.Buildings)
+	require.InDelta(t, 16576, old.xScale, 4)
+	require.InDelta(t, 16576, old.yScale, 4)
 
 	n := 0
 	for i, b := range st.Buildings {
@@ -76,7 +78,7 @@ func TestCoordinates(t *testing.T) {
 			continue
 		}
 		require.Equal(t, []steam.Int{l.team, l.kind, l.lane}, []steam.Int{b.Team, b.Type, b.Lane}, "place %d", i)
-		x, y := toMap(b.X, b.Y, steamScale)
+		x, y := old.toMap(b.X, b.Y)
 		wx, wy := game.NormWorld(l.x, l.y)
 		tolerance := .035 // about 600 units
 		if b.Tier <= 2 && b.Type == steam.TypeTower {
@@ -93,7 +95,28 @@ func TestCoordinates(t *testing.T) {
 		st.Buildings[i].X *= .8
 		st.Buildings[i].Y *= .8
 	}
-	require.InDelta(t, steamScale/.8, worldScale(st.Buildings), 2)
+	require.InDelta(t, 16576/.8, project(st.Buildings).xScale, 4)
+}
+
+// Buildings of a live response of December 2026, by place in the list.
+func TestCurrentCoordinates(t *testing.T) {
+	seen := map[int][2]float64{
+		0:  {-0.3103448152542114, 0.1009175181388855},
+		5:  {-0.2272726595401764, -0.18577975034713745},
+		7:  {-0.017633140087127686, -0.28669726848602295},
+		17: {-0.289968341588974, -0.243501216173172},
+		35: {0.27076786756515503, 0.25114667415618896},
+	}
+	ancient := func(i int) steam.Building {
+		return steam.Building{Team: layout[i].team, Type: steam.TypeAncient, X: seen[i][0], Y: seen[i][1]}
+	}
+	for _, p := range []projection{known, project([]steam.Building{ancient(17), ancient(35)})} {
+		for i, at := range seen {
+			x, y := p.world(at[0], at[1])
+			require.InDelta(t, layout[i].x, x, 5, "place %d", i)
+			require.InDelta(t, layout[i].y, y, 5, "place %d", i)
+		}
+	}
 }
 
 func TestBadUpdatesKeepLastState(t *testing.T) {

@@ -202,7 +202,7 @@ func (t *tracker) players(st *steam.Stats) (out []game.Player, ok bool) {
 	if t.started {
 		copy(out, t.last.Players)
 	}
-	scale := worldScale(st.Buildings)
+	proj := project(st.Buildings)
 	for _, team := range st.Teams {
 		base := 0
 		switch team.Number {
@@ -221,7 +221,7 @@ func (t *tracker) players(st *steam.Stats) (out []game.Player, ok bool) {
 				continue // a gap in the data: heroes do not get unpicked
 			}
 			ok = true
-			*old = convert(base+in, p, scale)
+			*old = convert(base+in, p, proj)
 		}
 	}
 	return out, ok
@@ -244,7 +244,7 @@ func byTeamSlot(ps []steam.Player) (out [5]*steam.Player) {
 	return out
 }
 
-func convert(slot int, p *steam.Player, scale float64) game.Player {
+func convert(slot int, p *steam.Player, proj projection) game.Player {
 	g := game.Player{
 		Slot: slot, Team: game.Team(slot / 5), HeroID: int(p.HeroID), Name: p.Name, Alive: true,
 		Level: int(p.Level), Kills: int(p.Kills), Deaths: int(p.Deaths), Assists: int(p.Assists),
@@ -253,7 +253,7 @@ func convert(slot int, p *steam.Player, scale float64) game.Player {
 	}
 	// Exactly 0,0 is what a missing position looks like.
 	if g.HeroID != 0 && (p.X != 0 || p.Y != 0) {
-		g.X, g.Y = toMap(p.X, p.Y, scale)
+		g.X, g.Y = proj.toMap(p.X, p.Y)
 		g.HasPos = true
 	}
 	for i := range min(6, len(p.Items)) {
@@ -262,34 +262,42 @@ func convert(slot int, p *steam.Player, scale float64) game.Player {
 	return g
 }
 
-// steamScale is world units per Steam unit. In recorded responses the
-// ancients are at (-0.35714, -0.32288) and (0.33349, 0.30164); in replays at
-// (-5920, -5352) and (5528, 5000). All four ratios are 16576.
-const steamScale = 16576
+// projection turns Steam's coordinates into world units. Steam's x runs east
+// and y north from about the centre of the map.
+type projection struct{ xScale, xShift, yScale, yShift float64 }
 
-// worldScale measures the scale from the ancients when both are listed, as
-// the map has been resized before, and otherwise uses the known one.
-func worldScale(bs []steam.Building) float64 {
+// known fits every building of a live response of December 2026 to within a
+// few units. In recordings from 2016 and 2019 both scales were 16576.
+var known = projection{xScale: 20416, yScale: 20928, yShift: -256}
+
+// project measures the projection from the ancients when both are listed, as
+// Valve changes it when it resizes the map, and otherwise uses the known one.
+func project(bs []steam.Building) projection {
 	var pos [2]*steam.Building
 	for i, b := range bs {
 		if b.Type == steam.TypeAncient && (b.Team == steam.TeamRadiant || b.Team == steam.TeamDire) {
 			pos[b.Team-steam.TeamRadiant] = &bs[i]
 		}
 	}
-	if pos[0] != nil && pos[1] != nil {
-		r, d := layout[17], layout[35]
-		if seen := math.Hypot(pos[1].X-pos[0].X, pos[1].Y-pos[0].Y); seen > 0 {
-			return math.Hypot(d.x-r.x, d.y-r.y) / seen
-		}
+	if pos[0] == nil || pos[1] == nil {
+		return known
 	}
-	return steamScale
+	r, d := layout[17], layout[35]
+	dx, dy := pos[1].X-pos[0].X, pos[1].Y-pos[0].Y
+	if dx < .01 || dy < .01 { // Dire is always to the north-east
+		return known
+	}
+	p := projection{xScale: (d.x - r.x) / dx, yScale: (d.y - r.y) / dy}
+	p.xShift, p.yShift = r.x-pos[0].X*p.xScale, r.y-pos[0].Y*p.yScale
+	return p
 }
 
-// toMap is the only place where Steam's coordinates become map coordinates.
-// Steam's origin is the centre of the map, with x to the east and y to the north.
-func toMap(x, y, scale float64) (float64, float64) {
-	return game.NormWorld(x*scale, y*scale)
+func (p projection) world(x, y float64) (float64, float64) {
+	return x*p.xScale + p.xShift, y*p.yScale + p.yShift
 }
+
+// toMap returns map coordinates, 0 to 1.
+func (p projection) toMap(x, y float64) (float64, float64) { return game.NormWorld(p.world(x, y)) }
 
 // trackDeaths fills in Alive. Steam does not say who is dead, but the death
 // count does: a hero whose count rose stays dead until it moves (it respawns
