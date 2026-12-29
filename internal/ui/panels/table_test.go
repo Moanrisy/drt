@@ -153,13 +153,22 @@ func TestTableLimited(t *testing.T) {
 		s.Players[i] = game.Player{Slot: p.Slot, Team: p.Team, HeroID: p.HeroID, Name: p.Name}
 	}
 	out := ansi.Strip(Table(s, TableOptions{Width: 48, Height: 14, Selected: -1, Limited: true}))
-	for _, want := range []string{"Radiant", "Dire", "Anti-Mage", "playerA", "stats need a Steam key"} {
+	for _, want := range []string{"Radiant", "Dire", "Anti-Mage", "playerA"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)
 		}
 	}
 	if strings.ContainsAny(out, "0▼") {
 		t.Errorf("limited table shows stats:\n%s", out)
+	}
+}
+
+func TestUnknownRates(t *testing.T) {
+	if got := rateText(game.Player{}); got != "–" {
+		t.Errorf("unknown rates = %q", got)
+	}
+	if got := rateText(game.Player{GPM: 500, XPM: 600}); got != "500/600" {
+		t.Errorf("rates = %q", got)
 	}
 }
 

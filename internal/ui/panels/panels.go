@@ -405,14 +405,9 @@ func limitedTable(s game.Snapshot, o TableOptions) string {
 		return marker + statStyle(theme.Player(p.Slot)).Render("●") + " " +
 			st.Render(statPad(heroName(p), nameWidth)) + "  " + statStyle(theme.Muted).Render(statClean(p.Name))
 	}
-	note := statStyle(theme.Muted).Render("stats need a Steam key")
 
 	var lines []string
-	space := o.Height
-	if o.Height >= 3 {
-		space--
-	}
-	if space >= len(ps)+2 { // room for team headings
+	if o.Height >= len(ps)+2 { // room for team headings
 		for _, t := range []game.Team{game.Radiant, game.Dire} {
 			lines = append(lines, statStyle(theme.Team(t)).Render(teamName(t)))
 			for _, p := range ps {
@@ -422,16 +417,10 @@ func limitedTable(s game.Snapshot, o TableOptions) string {
 			}
 		}
 	} else {
-		from, to := rowWindow(ps, o.Selected, space)
+		from, to := rowWindow(ps, o.Selected, o.Height)
 		for _, p := range ps[from:to] {
 			lines = append(lines, row(p))
 		}
-	}
-	if space < o.Height {
-		if o.Height-len(lines) >= 2 {
-			lines = append(lines, "")
-		}
-		lines = append(lines, note)
 	}
 	return statBlock(lines, o.Width, o.Height)
 }
@@ -452,13 +441,21 @@ func cellText(p game.Player, c Column, w int) string {
 	case LastHits:
 		return fmt.Sprintf("%d/%d", p.LastHits, p.Denies)
 	case GPM:
-		return fmt.Sprintf("%d/%d", p.GPM, p.XPM)
+		return rateText(p)
 	case Level:
 		return strconv.Itoa(p.Level)
 	case Items:
 		return itemList(p.Items, w)
 	}
 	return ""
+}
+
+// rateText is GPM/XPM. Live feeds do not have them, which is not zero.
+func rateText(p game.Player) string {
+	if p.GPM == 0 && p.XPM == 0 {
+		return "–"
+	}
+	return fmt.Sprintf("%d/%d", p.GPM, p.XPM)
 }
 
 func kdaText(p game.Player) string { return fmt.Sprintf("%d/%d/%d", p.Kills, p.Deaths, p.Assists) }

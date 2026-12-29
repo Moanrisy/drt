@@ -90,7 +90,7 @@ func detailLines(p game.Player, w, h int) []detailLine {
 
 	kda, worth := [2]string{"K/D/A", kdaText(p)}, [2]string{"Net worth", thousands(p.NetWorth)}
 	lh, gold := [2]string{"LH/DN", fmt.Sprintf("%d/%d", p.LastHits, p.Denies)}, [2]string{"Gold", strconv.Itoa(p.Gold)}
-	gpm := [2]string{"GPM/XPM", fmt.Sprintf("%d/%d", p.GPM, p.XPM)}
+	gpm := [2]string{"GPM/XPM", rateText(p)}
 	if w >= 34 {
 		lines = append(lines,
 			detailLine{statPair(w, kda, worth), 2},
