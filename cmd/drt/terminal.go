@@ -8,6 +8,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
+
 	"github.com/ronaudinho/drt/internal/theme"
 	"github.com/ronaudinho/drt/internal/ui/mapview"
 )
@@ -28,7 +31,8 @@ func adaptToTerminal() {
 	pictures, colours := os.Getenv("DRT_PICTURES"), os.Getenv("DRT_THEME")
 	answer := askTerminal()
 	w, h, known := cellSize(answer)
-	if runtime.GOOS == "windows" || os.Getenv("WT_SESSION") != "" { // also from WSL
+	windowsTerminal := os.Getenv("WT_SESSION") != "" // set in WSL too
+	if runtime.GOOS == "windows" || windowsTerminal {
 		// Windows Terminal scales sixels as if cells always had this size.
 		w, h, known = 10, 20, true
 	}
@@ -37,6 +41,7 @@ func adaptToTerminal() {
 	}
 	// Without the size of a cell, images would not line up with the map.
 	mapview.EnablePictures(pictures == "1" || pictures != "0" && known && hasSixel(answer))
+	lipgloss.SetColorProfile(colourProfile(lipgloss.ColorProfile(), windowsTerminal || hasSixel(answer)))
 	if colours == "light" || colours != "dark" && lightBackground(answer) {
 		theme.UseLight()
 	}
@@ -56,6 +61,16 @@ func (w frameWriter) Write(p []byte) (int, error) {
 
 // WriteString is needed because the embedded one would bypass Write.
 func (w frameWriter) WriteString(s string) (int, error) { return w.Write([]byte(s)) }
+
+// colourProfile corrects a detected profile. WSL and ssh do not pass on that
+// the terminal has all colours, and with 256 the map loses its terrain. A
+// terminal that draws images has them; no colour at all is the user's choice.
+func colourProfile(detected termenv.Profile, capable bool) termenv.Profile {
+	if capable && (detected == termenv.ANSI256 || detected == termenv.ANSI) {
+		return termenv.TrueColor
+	}
+	return detected
+}
 
 // cellSize reads an answer such as "\x1b[6;20;10t", height first.
 func cellSize(answer string) (w, h int, ok bool) {

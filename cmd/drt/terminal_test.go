@@ -1,6 +1,27 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/muesli/termenv"
+)
+
+func TestColourProfile(t *testing.T) {
+	for _, c := range []struct {
+		detected termenv.Profile
+		capable  bool
+		want     termenv.Profile
+	}{
+		{termenv.ANSI256, true, termenv.TrueColor},
+		{termenv.ANSI256, false, termenv.ANSI256},
+		{termenv.TrueColor, false, termenv.TrueColor},
+		{termenv.Ascii, true, termenv.Ascii}, // NO_COLOR
+	} {
+		if got := colourProfile(c.detected, c.capable); got != c.want {
+			t.Errorf("%v, %v: %v", c.detected, c.capable, got)
+		}
+	}
+}
 
 func TestLightBackground(t *testing.T) {
 	for answer, want := range map[string]bool{
