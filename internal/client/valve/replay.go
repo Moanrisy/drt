@@ -1,95 +1,252 @@
+// Package valve downloads replay files from Valve's servers and lists the ones
+// already on disk. It never looks inside them: files named .dem.bz2 may really
+// hold zstd data, so whoever opens one must detect the format from its content.
 package valve
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
 )
 
 const (
-	DefaultDestination           = "/tmp"
-	DefaultReplayExtensionSuffix = ".dem.bz2"
+	partSuffix       = ".part"
+	stallTimeout     = 30 * time.Second
+	progressInterval = 100 * time.Millisecond
+	// A .part this old was left by a crash, not by a running download.
+	stalePartAge = 24 * time.Hour
+	maxRedirects = 5
 )
 
+// Errors to test with errors.Is. Their text is meant to be shown to the user.
+// A cancelled context is returned as the context's own error instead.
 var (
-	ErrDownloadReplay = fmt.Errorf("failed to download dota 2 replay")
+	ErrInvalidURL    = errors.New("not a Valve replay address")
+	ErrReplayExpired = errors.New("replay is no longer on Valve's servers: they only keep replays for a limited time")
+	ErrStalled       = errors.New("replay download stalled: the server stopped sending data, try again")
+	// ErrDownloadReplay covers every other failure, such as a dropped connection.
+	ErrDownloadReplay = errors.New("failed to download replay")
 )
+
+// Requiring digits first also rules out Windows device names such as CON.
+var replayName = regexp.MustCompile(`^[0-9]{1,20}(_[0-9]{1,20})?\.dem(\.bz2|\.zst)?$`)
 
 type Replay struct {
 	httpClient *http.Client
+	stall      time.Duration
+	allowHost  func(host string) bool // tests replace it to reach httptest servers
 }
 
+// NewReplay uses a copy of httpClient, so the caller's client is not changed.
 func NewReplay(httpClient *http.Client) *Replay {
-	return &Replay{
-		httpClient: httpClient,
+	r := &Replay{stall: stallTimeout, allowHost: isValveHost}
+	client := http.Client{}
+	if httpClient != nil {
+		client = *httpClient
 	}
+	// Redirects must stay on allowed hosts too.
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= maxRedirects {
+			return errors.New("too many redirects")
+		}
+		return r.checkURL(req.URL)
+	}
+	r.httpClient = &client
+	return r
 }
 
-// NewDefaultReplay creates a Replay with default params.
+// NewDefaultReplay creates a Replay with default params. It has no overall time
+// limit, because a slow download is fine as long as data keeps coming.
 func NewDefaultReplay() *Replay {
-	return NewReplay(http.DefaultClient)
+	return NewReplay(nil)
 }
 
-// Download
-// downloading the replay file is downloaded directly to the
-// Valve replay proxy using the replayURL.
-//
-// replayURL contains the full raw URI to download the replay to the Valve replay proxy,
-// for example http://replay153.valve.net/570/7132230434_1635105612.dem.bz2
-// Based on that value, we can download the replay DotA2 file directly using that URL.
-//
-// destination parameter specifies the file destination to save the downloaded replay file.
-func (r *Replay) Download(ctx context.Context, url, dir string) error {
-	fileName := path.Base(url)
-
-	// create location for destination file
-	// example:
-	// /tmp/${filename}
-	dst := filepath.Join(dir, fileName)
-	isExist := isReplayAlreadyExist(dst)
-	if isExist {
-		return nil
+// Download saves the replay at url into dir and returns its path. A replay that
+// is already there is returned at once. The file only gets its final name when
+// it is complete. onProgress may be nil; it is called from this goroutine, and
+// total is -1 when the server does not tell the size.
+func (r *Replay) Download(ctx context.Context, url, dir string, onProgress func(done, total int64)) (string, error) {
+	name, err := r.fileName(url)
+	if err != nil {
+		return "", err
 	}
+	dst := filepath.Join(dir, name)
+	if isReplayFile(dst) {
+		return dst, nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("%w: %w", ErrDownloadReplay, err)
+	}
+	removeStaleParts(dir)
+
+	if err := r.fetch(ctx, url, dst, onProgress); err != nil {
+		return "", err
+	}
+	return dst, nil
+}
+
+func (r *Replay) fetch(parent context.Context, url, dst string, onProgress func(done, total int64)) error {
+	ctx, cancel := context.WithCancelCause(parent)
+	defer cancel(nil)
+	// The watchdog runs only while we wait for the network.
+	watchdog := time.AfterFunc(r.stall, func() { cancel(ErrStalled) })
+	defer watchdog.Stop()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrInvalidURL, err)
 	}
+	req.Header.Set("User-Agent", "drt")
+	// Stops Go from unpacking the body, which would also hide its length.
+	req.Header.Set("Accept-Encoding", "identity")
 
 	res, err := r.httpClient.Do(req)
 	if err != nil {
-		return err
+		return downloadError(ctx, err)
 	}
 	defer res.Body.Close()
+	watchdog.Stop()
 
-	if res.StatusCode != http.StatusOK {
-		return ErrDownloadReplay
+	switch {
+	case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone:
+		return ErrReplayExpired
+	case res.StatusCode != http.StatusOK:
+		return fmt.Errorf("%w: server answered %s", ErrDownloadReplay, res.Status)
+	case strings.HasPrefix(res.Header.Get("Content-Type"), "text/html"):
+		// Office proxies and Wi-Fi login pages answer 200 with a web page.
+		return fmt.Errorf("%w: got a web page instead of a replay, a proxy or login page may be in the way", ErrDownloadReplay)
 	}
 
-	file, err := os.Create(dst)
+	// A unique name keeps two downloads of the same match apart.
+	file, err := os.CreateTemp(filepath.Dir(dst), filepath.Base(dst)+".*"+partSuffix)
 	if err != nil {
+		return fmt.Errorf("%w: %w", ErrDownloadReplay, err)
+	}
+	part := file.Name()
+	defer os.Remove(part) // does nothing after a successful rename
+	defer file.Close()    // Windows cannot remove an open file, so this runs first
+
+	total := res.ContentLength
+	progress := &progressReporter{report: onProgress, total: total}
+	progress.update(0, true)
+
+	body := &watchedReader{r: res.Body, watchdog: watchdog, stall: r.stall}
+	done, err := io.Copy(io.MultiWriter(file, progress), body)
+	if err != nil {
+		return downloadError(ctx, err)
+	}
+	if done == 0 || (total >= 0 && done != total) {
+		return fmt.Errorf("%w: got %d of %d bytes", ErrDownloadReplay, done, total)
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("%w: %w", ErrDownloadReplay, err)
+	}
+	if err := parent.Err(); err != nil {
 		return err
 	}
-	defer file.Close()
-
-	_, err = io.Copy(file, res.Body)
-	if err != nil {
-		return err
+	if err := os.Rename(part, dst); err != nil {
+		// Another download of the same match may have finished first.
+		if !isReplayFile(dst) {
+			return fmt.Errorf("%w: %w", ErrDownloadReplay, err)
+		}
 	}
-
+	progress.update(done, true)
 	return nil
 }
 
-// isReplayAlreadyExist
-//
-// given path and file name, check if file is already exist in the path or not
-// if file replay is already exist, then just return immediately.
-// otherwise, need to download it first
-func isReplayAlreadyExist(file string) bool {
-	_, err := os.Stat(file)
-	return err == nil
+// downloadError tells a cancel by the user and a stall apart from other failures.
+func downloadError(ctx context.Context, err error) error {
+	if cause := context.Cause(ctx); cause != nil {
+		return cause
+	}
+	if errors.Is(err, ErrInvalidURL) { // a refused redirect
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrDownloadReplay, err)
+}
+
+// watchedReader arms the watchdog for the length of each read.
+type watchedReader struct {
+	r        io.Reader
+	watchdog *time.Timer
+	stall    time.Duration
+}
+
+func (w *watchedReader) Read(p []byte) (int, error) {
+	w.watchdog.Reset(w.stall)
+	defer w.watchdog.Stop()
+	return w.r.Read(p)
+}
+
+// progressReporter counts written bytes and limits how often it reports them.
+type progressReporter struct {
+	report      func(done, total int64)
+	done, total int64
+	last        time.Time
+}
+
+func (p *progressReporter) Write(b []byte) (int, error) {
+	p.update(p.done+int64(len(b)), false)
+	return len(b), nil
+}
+
+func (p *progressReporter) update(done int64, force bool) {
+	p.done = done
+	if p.report == nil || (!force && time.Since(p.last) < progressInterval) {
+		return
+	}
+	p.last = time.Now()
+	p.report(p.done, p.total)
+}
+
+// fileName checks the address and derives a file name that is safe to create.
+func (r *Replay) fileName(rawURL string) (string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrInvalidURL, err)
+	}
+	if err := r.checkURL(u); err != nil {
+		return "", err
+	}
+	name := path.Base(u.Path)
+	if !replayName.MatchString(name) {
+		return "", fmt.Errorf("%w: %q does not name a replay file", ErrInvalidURL, rawURL)
+	}
+	return name, nil
+}
+
+func (r *Replay) checkURL(u *url.URL) error {
+	if (u.Scheme != "http" && u.Scheme != "https") || !r.allowHost(u.Hostname()) {
+		return fmt.Errorf("%w: %q", ErrInvalidURL, u.Redacted())
+	}
+	return nil
+}
+
+func isValveHost(host string) bool {
+	return strings.HasSuffix(strings.ToLower(host), ".valve.net")
+}
+
+// isReplayFile treats an empty file as missing, so it gets downloaded again.
+func isReplayFile(name string) bool {
+	info, err := os.Stat(name)
+	return err == nil && info.Mode().IsRegular() && info.Size() > 0
+}
+
+// removeStaleParts is best effort: leftovers only waste disk space.
+func removeStaleParts(dir string) {
+	parts, _ := filepath.Glob(filepath.Join(dir, "*.dem*"+partSuffix))
+	for _, p := range parts {
+		if info, err := os.Stat(p); err == nil && time.Since(info.ModTime()) > stalePartAge {
+			os.Remove(p)
+		}
+	}
 }

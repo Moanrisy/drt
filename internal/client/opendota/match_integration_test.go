@@ -1,36 +1,30 @@
 //go:build integration
-// +build integration
 
 package opendota
 
 import (
 	"context"
-	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestFetchMatchDetail(t *testing.T) {
+func TestLiveAPI(t *testing.T) {
 	ctx := context.Background()
-	openDotaAPI := NewDefaultAPI()
+	api := NewDefaultAPI()
 
-	t.Run("fetch match detail dota2 should be success", func(t *testing.T) {
-		// my personal match id
-		matchID := 271145478
+	d, err := api.FetchMatchDetail(ctx, 271145478)
+	require.NoError(t, err)
+	assert.Equal(t, int64(271145478), d.MatchID)
+	assert.NotEmpty(t, d.ReplayURL)
 
-		matchDetail, err := openDotaAPI.FetchMatchDetail(ctx, int64(matchID))
+	_, err = api.FetchMatchDetail(ctx, 1)
+	assert.ErrorIs(t, err, ErrMatchNotFound)
 
-		assert.NoError(t, err)
-		assert.NotEmpty(t, matchDetail)
-	})
-
-	t.Run("fetch match detail dota2 should failed because match id is not found", func(t *testing.T) {
-		matchID := 0
-
-		matchDetail, err := openDotaAPI.FetchMatchDetail(ctx, int64(matchID))
-
-		assert.Error(t, err)
-		assert.Empty(t, matchDetail)
-	})
+	pro, err := api.RecentPro(ctx)
+	require.NoError(t, err)
+	require.NotEmpty(t, pro)
+	assert.NotZero(t, pro[0].MatchID)
+	t.Logf("%d pro matches, latest %+v", len(pro), pro[0])
 }
