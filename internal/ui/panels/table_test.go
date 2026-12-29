@@ -13,6 +13,7 @@ import (
 
 	"github.com/ronaudinho/drt/internal/game"
 	"github.com/ronaudinho/drt/internal/heroes"
+	"github.com/ronaudinho/drt/internal/theme"
 )
 
 func demoAt(t *testing.T, tm float64) game.Snapshot {
@@ -225,4 +226,42 @@ func TestPrintStats(t *testing.T) {
 		show(fmt.Sprint("detail ", d), Detail(p, d[0], d[1]))
 	}
 	show("dead", Detail(dead, 40, 12))
+}
+
+// The match screen gives the table 56 cells on a 120 column terminal.
+func TestTableUsesItsRoom(t *testing.T) {
+	s := demoAt(t, 1230)
+	for w := 56; w <= 130; w++ {
+		for c := Column(0); c < Items; c++ {
+			out := ansi.Strip(Table(s, TableOptions{Width: w, Height: 11, Sort: c, Selected: -1}))
+			head, _, _ := strings.Cut(out, "\n")
+			for _, want := range []string{"Lvl", "K/D/A", "LH/DN", "GPM/XPM", "Gold"} {
+				if !strings.Contains(head, want) && !(c == Level && want == "Lvl") {
+					t.Errorf("w=%d %v: no %s in %q", w, c, want, head)
+				}
+			}
+		}
+	}
+}
+
+func TestDeadRowLooksDead(t *testing.T) {
+	old := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer lipgloss.SetColorProfile(old)
+	s := game.Snapshot{Players: []game.Player{{Slot: 1, HeroID: 5, Level: 5, NetWorth: 1000, Respawn: 27}}}
+	for _, w := range []int{24, 36, 56, 110} {
+		out := Table(s, TableOptions{Width: w, Height: 1, Selected: -1})
+		if plain := ansi.Strip(out); !strings.Contains(plain, "×") || strings.Contains(plain, "●") || !strings.Contains(plain, "27s") {
+			t.Errorf("w=%d: %q", w, plain)
+		}
+		if strings.Contains(out, statStyle(theme.Player(1)).Render("×")) {
+			t.Errorf("w=%d: still in the player's bright colour", w)
+		}
+	}
+}
+
+func TestLongTeamTotals(t *testing.T) {
+	if got := cellText(game.Player{LastHits: 1500, Denies: 120}, LastHits, 7); got != "1500" {
+		t.Errorf("got %q", got)
+	}
 }

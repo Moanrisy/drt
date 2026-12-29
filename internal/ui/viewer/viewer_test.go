@@ -557,3 +557,77 @@ func TestRepeatedKillJumpsVisitEveryKill(t *testing.T) {
 	r.press("[")
 	r.at(0)
 }
+
+func TestHiddenReplayStandsStill(t *testing.T) {
+	r := newRig(t, game.Demo())
+	hide := func(h bool) tea.Cmd {
+		m, cmd := r.m.SetHidden(h)
+		r.m = m
+		return cmd
+	}
+	r.press("+", "+", "+", "+")
+	for _, paused := range []bool{false, true} {
+		if paused {
+			r.press(" ")
+		}
+		pos, stale := r.m.play.pos, r.m.play.tickID
+		hide(true)
+		r.now = r.now.Add(time.Minute)
+		r.send(tickMsg{stale})
+		assert.Nil(t, r.send(tea.WindowSizeMsg{Width: 100, Height: 30}), "nothing may restart it while hidden")
+		r.at(pos)
+		assert.Equal(t, paused, hide(false) == nil)
+		r.at(pos)
+		r.run(frame)
+		if paused {
+			r.at(pos)
+		} else {
+			r.at(pos + 1.6)
+		}
+	}
+}
+
+func TestHiddenLive(t *testing.T) {
+	var times []float64
+	for i := 0; i <= 100; i++ {
+		times = append(times, float64(i*3))
+	}
+	tl := liveTimeline(times...)
+	r := newRig(t, tl)
+	r.m, _ = r.m.SetHidden(true)
+	assert.NotZero(t, r.m.play.tickID, "keeps following")
+	r.m, _ = r.m.SetHidden(false)
+	r.press("left", "left", "left")
+	pos := r.m.play.pos
+	r.m, _ = r.m.SetHidden(true)
+	tl.End()
+	r.run(time.Minute)
+	r.at(pos) // rewound: keeps the place, even if the match ends meanwhile
+	r.m, _ = r.m.SetHidden(false)
+	r.run(time.Second)
+	r.at(pos + 1)
+
+	waiting := newRig(t, liveTimeline())
+	waiting.m, _ = waiting.m.SetHidden(true)
+	assert.NotZero(t, waiting.m.play.tickID, "keeps waiting for data")
+}
+
+func TestKillJumpAfterSeekStartsThere(t *testing.T) {
+	r := newRig(t, game.Demo())
+	r.press("]", "shift+right", "shift+right", "[") // 55, then 175
+	r.at(115)
+}
+
+func TestLimitedSelectionFollowsRows(t *testing.T) {
+	tl := game.NewTimeline(game.Info{Limited: true})
+	tl.Append(snap(0)) // has worth, as if stats stopped in mid-match
+	r := newRig(t, tl)
+	r.press("down")
+	assert.Equal(t, 0, r.m.selected)
+	r.press("down")
+	assert.Equal(t, 1, r.m.selected)
+}
+
+func TestCleanLine(t *testing.T) {
+	assert.Equal(t, "ab c", cleanLine("a\u202eb\x9b31m\n\x1b]0;x\x07 c"))
+}

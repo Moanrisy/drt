@@ -87,8 +87,9 @@ func (j *job) run(ctx context.Context, d Deps, t target) (tl *game.Timeline, err
 		detail, err = d.Detail(ctx, t.id)
 		about := fmt.Sprintf("Match %d", t.id)
 		if detail.RadiantName != "" || detail.DireName != "" {
-			about = versus(detail.RadiantName, detail.DireName)
-			j.title.Store(&about)
+			title := versus(detail.RadiantName, detail.DireName)
+			j.title.Store(&title) // the UI reads it from now on, so never change it
+			about = title
 		}
 		if err != nil {
 			if detail.Duration > 0 {

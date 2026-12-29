@@ -14,6 +14,7 @@ import (
 
 	"github.com/ronaudinho/drt/internal/game"
 	"github.com/ronaudinho/drt/internal/heroes"
+	"github.com/ronaudinho/drt/internal/theme"
 )
 
 func init() { lipgloss.SetColorProfile(termenv.TrueColor) }
@@ -232,5 +233,20 @@ func BenchmarkRender(b *testing.B) {
 				b.SetBytes(int64(len(Render(s, Options{Width: 120, Height: 50, Faces: faces, Selected: 2}))))
 			}
 		})
+	}
+}
+
+func TestDeadLabelStandsOut(t *testing.T) {
+	living, dead := team(.5, .5, 0).Players[0], team(.5, .5, 0).Players[0]
+	dead.Alive = false
+	a, _ := label(living, false)
+	d, _ := label(dead, false)
+	if d[0].r != '×' || d[0].fg == theme.Player(0) {
+		t.Errorf("dot %+v", d[0])
+	}
+	for i := range d {
+		if d[i].bg == a[i].bg || (i > 0 && d[i].fg == a[i].fg) {
+			t.Errorf("cell %d looks alive: %+v", i, d[i])
+		}
 	}
 }

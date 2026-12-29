@@ -777,3 +777,59 @@ func TestProgram(t *testing.T) {
 		}
 	}
 }
+
+func TestBossKeyWithCapsLock(t *testing.T) {
+	h := newHarness(t, nil)
+	h.press("B")
+	if !h.m.hidden {
+		t.Error("the screen stayed visible")
+	}
+	h.press("B")
+	if h.m.hidden {
+		t.Error("the screen did not come back")
+	}
+}
+
+// Going up with k must not end in the text field, where b would be typed.
+func TestVimUpStaysInList(t *testing.T) {
+	h := newHarness(t, nil)
+	h.press("tab")
+	h.see("Alpha")
+	h.press("kk", "b")
+	if !h.m.hidden || h.m.replays.input.Value() != "" {
+		t.Errorf("typed %q instead", h.m.replays.input.Value())
+	}
+}
+
+func TestJobTitleIsNotChangedWhileShown(t *testing.T) {
+	j := &job{}
+	j.run(context.Background(), Deps{
+		Find: func(int64) (valve.File, bool) { return valve.File{}, false },
+		Detail: func(context.Context, int64) (opendota.MatchDetail, error) {
+			return opendota.MatchDetail{RadiantName: "A", DireName: "B", Duration: 60}, opendota.ErrReplayNotAvailable
+		},
+	}, target{id: 5})
+	// The UI reads the title at any time, so writing to it is a data race.
+	if got := *j.title.Load(); got != "A vs B" {
+		t.Errorf("title was modified to %q", got)
+	}
+}
+
+func TestFeedErrorsAreExplained(t *testing.T) {
+	h := newHarness(t, nil)
+	h.see("Team1")
+	h.press("enter")
+	h.live.status(fmt.Errorf("cannot reach OpenDota: %w", context.DeadlineExceeded))
+	h.until("status", func() bool { return len(h.log) == 1 })
+	h.live.status(errors.New(`OpenDota failed: Get "https://api.opendota.com/api/live": EOF`))
+	h.until("status", func() bool { return len(h.log) == 2 })
+	if h.log[0] != "status the server took too long to answer" || strings.Contains(strings.ToLower(h.log[1]), "dota") {
+		t.Error(h.log)
+	}
+}
+
+func TestCleanLineSeparators(t *testing.T) {
+	if got := clean("a\u2028b\u2029c"); got != "a b c" {
+		t.Errorf("got %q", got)
+	}
+}

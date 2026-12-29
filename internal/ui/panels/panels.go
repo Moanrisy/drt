@@ -110,16 +110,16 @@ const (
 	wantBar     = 8
 	maxBar      = 16
 	minItems    = 14
-	minName     = 11
+	minName     = 10 // shorter reads worse than a two-letter code
 )
 
 // tableLayout says what fits in a given width. Zero widths mean "not shown".
 type tableLayout struct {
-	width, gap   int
-	name, status int
-	fullName     bool
-	cols         []tableCol // the sorted column first
-	bar          int
+	width, gap int
+	name       int // also holds the respawn time, at its right end
+	fullName   bool
+	cols       []tableCol // the sorted column first
+	bar        int
 }
 
 type tableCol struct {
@@ -148,8 +148,8 @@ func newCol(c Column) tableCol {
 }
 
 func layoutTable(ps []game.Player, o TableOptions) tableLayout {
-	l := tableLayout{width: o.Width, gap: 1, name: 2, status: statusWidth}
-	if o.Width >= 60 {
+	l := tableLayout{width: o.Width, gap: 1, name: 2}
+	if o.Width >= 68 { // narrower, the columns need the room more
 		l.gap = 2
 	}
 	arrow := "▼"
@@ -157,27 +157,25 @@ func layoutTable(ps []game.Player, o TableOptions) tableLayout {
 		arrow = "▲"
 	}
 	main := newCol(o.Sort)
-	short := arrow + main.head
 	main.head = arrow + o.Sort.String()
-	main.width = max(main.width, lipgloss.Width(main.head))
 	if o.Sort == Items {
 		main.width = max(minItems, o.Width/3)
 	}
 
-	// marker, dot, space, name, status, sorted column
-	left := o.Width - (3 + l.name + 1 + l.status + l.gap + main.width)
-	if left < 0 {
-		left += 1 + l.status
-		l.status = 0
+	// marker, dot, space, name, sorted column
+	left := o.Width - (3 + l.name + l.gap + main.width)
+	if left < 0 && o.Sort == Items {
+		main.width = max(1, main.width+left)
+		left = 0
 	}
-	if left < 0 {
-		w := newCol(o.Sort).width
-		if o.Sort == Items {
-			w = max(1, main.width+left)
+	grow := func(to int) {
+		if n := min(to-l.name, left); n > 0 {
+			l.name += n
+			left -= n
 		}
-		w = max(w, lipgloss.Width(short))
-		left += main.width - w
-		main.head, main.width = short, w
+	}
+	if left >= 1+statusWidth {
+		grow(l.name + 1 + statusWidth)
 	}
 	l.cols = []tableCol{main}
 
@@ -194,19 +192,22 @@ func layoutTable(ps []game.Player, o TableOptions) tableLayout {
 	for _, p := range ps {
 		full = max(full, lipgloss.Width(heroName(p)))
 	}
-	// A shortened name still reads better than a two-letter code, and keeps
-	// the rows from changing style with every sort.
-	if n := min(full, l.name+left); n >= min(full, minName) {
-		left -= n - l.name
-		l.name, l.fullName = n, true
+	// A shortened name still reads better than a two-letter code, but more
+	// columns are worth more than the last letters of a few long names.
+	if n := min(full, minName); l.name+left >= n {
+		grow(n)
+		l.fullName = true
 	}
-	add(LastHits)
+	add(LastHits, GPM, Gold)
+	if l.fullName {
+		grow(full + 1 + statusWidth)
+	}
 	hasBar := o.Sort != Items
 	if hasBar && left > wantBar {
 		l.bar = wantBar
 		left -= 1 + wantBar
 	}
-	add(GPM, Gold, Items)
+	add(Items)
 
 	// Spare cells go to whatever can use them.
 	for i := range l.cols {
@@ -275,16 +276,16 @@ func rowWindow(ps []game.Player, selected, n int) (from, to int) {
 
 func (l tableLayout) heading() string {
 	var b strings.Builder
-	b.WriteString(strings.Repeat(" ", 3+l.name))
-	if l.status > 0 {
-		b.WriteString(strings.Repeat(" ", 1+l.status))
-	}
 	for i, c := range l.cols {
-		st := statStyle(theme.Muted)
+		st, gap := statStyle(theme.Muted), l.gap
 		if i == 0 {
 			st = statStyle(theme.Text).Bold(true)
+			gap += 3 + l.name
+			if c.col != Items { // a long title may reach over the names
+				c.width, gap = c.width+gap, 0
+			}
 		}
-		b.WriteString(strings.Repeat(" ", l.gap) + st.Render(c.align(c.head)))
+		b.WriteString(strings.Repeat(" ", gap) + st.Render(c.align(c.head)))
 		if i == 0 && l.bar > 0 {
 			b.WriteString(strings.Repeat(" ", 1+l.bar))
 		}
@@ -312,22 +313,23 @@ func (l tableLayout) row(p game.Player, selected bool, most int) string {
 	if dead || p.HeroID == 0 {
 		nameStyle, main, other = statStyle(theme.Muted), statStyle(theme.Muted), statStyle(theme.Muted)
 	}
-	marker := " "
+	marker, dot := " ", statStyle(theme.Player(p.Slot)).Render("●")
 	if selected {
 		marker = statStyle(theme.Accent).Render("▸")
 		nameStyle = nameStyle.Bold(true)
 	}
+	status, nameWidth := "", l.name
+	if dead {
+		dot = statStyle(theme.Muted).Render("×") // as on the map
+		// The time stays bright: it is what one looks for in a dead row.
+		if t := respawnText(p); l.name >= 2+1+len(t) {
+			status = " " + statStyle(theme.Text).Render(t)
+			nameWidth -= 1 + len(t)
+		}
+	}
 
 	var b strings.Builder
-	b.WriteString(marker + statStyle(theme.Player(p.Slot)).Render("●") + " ")
-	b.WriteString(nameStyle.Render(statPad(name, l.name)))
-	if l.status > 0 {
-		status := ""
-		if dead {
-			status = respawnText(p)
-		}
-		b.WriteString(" " + statStyle(theme.Muted).Render(statPadLeft(status, l.status)))
-	}
+	b.WriteString(marker + dot + " " + nameStyle.Render(statPad(name, nameWidth)) + status)
 	for i, c := range l.cols {
 		st := other
 		if i == 0 {
@@ -362,16 +364,12 @@ func (l tableLayout) totals(ps []game.Player, t game.Team) string {
 		sum.GPM += p.GPM
 		sum.XPM += p.XPM
 	}
-	nameWidth := l.name
-	if l.status > 0 {
-		nameWidth += 1 + l.status
-	}
 	name := teamName(t)
-	if nameWidth < len(name) {
+	if l.name < len(name) {
 		name = name[:1]
 	}
 	var b strings.Builder
-	b.WriteString("   " + statStyle(theme.Team(t)).Render(statPad(name, nameWidth)))
+	b.WriteString("   " + statStyle(theme.Team(t)).Render(statPad(name, l.name)))
 	for i, c := range l.cols {
 		text := ""
 		if c.col != Level && c.col != Items { // a summed level says nothing
@@ -439,7 +437,11 @@ func cellText(p game.Player, c Column, w int) string {
 	case Gold:
 		return strconv.Itoa(p.Gold)
 	case LastHits:
-		return fmt.Sprintf("%d/%d", p.LastHits, p.Denies)
+		s := fmt.Sprintf("%d/%d", p.LastHits, p.Denies)
+		if len(s) > w { // team totals again
+			s = strconv.Itoa(p.LastHits)
+		}
+		return s
 	case GPM:
 		return rateText(p)
 	case Level:

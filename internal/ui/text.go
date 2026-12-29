@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -32,7 +33,7 @@ var (
 func clean(s string) string {
 	return strings.Map(func(r rune) rune {
 		switch {
-		case r == '\n' || r == '\t':
+		case r == '\n' || r == '\t' || unicode.In(r, unicode.Zl, unicode.Zp):
 			return ' '
 		case unicode.IsControl(r), unicode.Is(unicode.Cf, r), r == unicode.ReplacementChar:
 			return -1
@@ -149,8 +150,12 @@ func explain(err error) string {
 	case errors.Is(err, fs.ErrPermission):
 		return "access to the file was denied"
 	}
-	return clean(err.Error())
+	return siteName.ReplaceAllString(clean(err.Error()), "the stats server")
 }
+
+// siteName finds the stats site by name or address. The screen should not say
+// what is being watched.
+var siteName = regexp.MustCompile(`(?i)"?(https?://)?[a-z0-9.]*opendota[^\s":]*"?`)
 
 func capital(s string) string {
 	r, n := utf8.DecodeRuneInString(s)

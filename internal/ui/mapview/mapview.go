@@ -21,6 +21,7 @@ type Options struct {
 }
 
 const (
+	deadText   = lipgloss.Color("#8A909A")
 	labelBG    = lipgloss.Color("#0E1012") // behind the dead and the note
 	selectedBG = lipgloss.Color("#E4E7EC")
 	selectedFG = lipgloss.Color("#0E1012")
@@ -30,7 +31,6 @@ const (
 // though every player has their own colour.
 var (
 	teamTint  = [2]lipgloss.Color{"#2F4A24", "#64291F"}
-	deadText  = [2]lipgloss.Color{"#6C7F5C", "#94675F"}
 	standing  = [2]lipgloss.Color{"#8DB862", "#D0604D"}
 	destroyed = [2]lipgloss.Color{"#414A3A", "#553F3B"}
 )
@@ -165,8 +165,9 @@ func label(p game.Player, sel bool) (cells []cell, dotAt int) {
 	}
 	text := cell{fg: "#E4E7EC", bg: teamTint[t]}
 	if !p.Alive {
-		dot = cell{r: '×', fg: deadText[t], bg: labelBG}
-		text = cell{fg: deadText[t], bg: labelBG}
+		// Grey on black among the tinted labels; the cross keeps the side.
+		dot = cell{r: '×', fg: standing[t], bg: labelBG, bold: true}
+		text = cell{fg: deadText, bg: labelBG}
 	}
 	if sel {
 		text = cell{fg: selectedFG, bg: selectedBG, bold: true}

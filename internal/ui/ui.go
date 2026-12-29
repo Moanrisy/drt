@@ -4,6 +4,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -136,8 +137,10 @@ func (m *Model) newID() int {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
-	m.live.scroll(m.bodyHeight())
-	m.replays.scroll(m.w, m.bodyHeight())
+	if m.match == nil { // a playing match updates many times a second
+		m.live.scroll(m.bodyHeight())
+		m.replays.scroll(m.w, m.bodyHeight())
+	}
 	return m, cmd
 }
 
@@ -169,7 +172,11 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		m.live.keyBad = m.live.keyBad || msg.badKey
-		return tea.Batch(m.toMatch(viewer.StatusMsg{Err: msg.err}), msg.next)
+		err := msg.err
+		if err != nil {
+			err = errors.New(explain(err))
+		}
+		return tea.Batch(m.toMatch(viewer.StatusMsg{Err: err}), msg.next)
 	case liveListMsg:
 		m.live.loaded(msg, m.deps.Now())
 		return nil
@@ -214,7 +221,8 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 		m.Close()
 		return tea.Quit
 	}
-	if name == "ctrl+b" || (name == "b" && (m.hidden || m.typing() == nil)) {
+	// B too: with caps lock on, the boss key matters just as much.
+	if name == "ctrl+b" || ((name == "b" || name == "B") && (m.hidden || m.typing() == nil)) {
 		m.hidden = !m.hidden
 		if m.match == nil {
 			return nil

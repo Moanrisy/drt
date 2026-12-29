@@ -4,6 +4,7 @@ package viewer
 import (
 	"strings"
 	"time"
+	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -65,6 +66,16 @@ func newWithClock(tl *game.Timeline, width, height int, now func() time.Time) Mo
 }
 
 func (m Model) Init() tea.Cmd { return m.play.tick() }
+
+// SetHidden tells the match that something covers it, or no longer does. A
+// playhead that is not following live data stands still meanwhile, so that
+// nothing is missed; whether the user had paused it stays as it was.
+func (m Model) SetHidden(hidden bool) (Model, tea.Cmd) {
+	m.play.observe()
+	m.play.held = hidden && m.play.started && !m.play.following
+	m.dragging = false // the button may be released while covered
+	return m, m.play.schedule()
+}
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	m.play.observe()
@@ -200,7 +211,10 @@ func (m *Model) moveSelection(by int) {
 	if !ok || len(s.Players) == 0 {
 		return
 	}
-	slots := panels.SortedSlots(s, m.sort, m.reverse)
+	var slots []int
+	if !m.tl.Info().Limited { // that table is always in slot order
+		slots = panels.SortedSlots(s, m.sort, m.reverse)
+	}
 	if len(slots) == 0 {
 		for _, p := range s.Players {
 			slots = append(slots, p.Slot)
@@ -256,7 +270,7 @@ func (m *Model) mouse(msg tea.MouseMsg) {
 func cleanLine(s string) string {
 	s = strings.Join(strings.Fields(ansi.Strip(s)), " ")
 	return strings.Map(func(r rune) rune {
-		if r < 0x20 || r >= 0x7f && r < 0xa0 {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) { // Cf: text direction overrides etc.
 			return -1
 		}
 		return r

@@ -257,10 +257,12 @@ func (r *replaysTab) scroll(w, h int) {
 func (m *Model) replaysKey(k tea.KeyMsg) tea.Cmd {
 	r := &m.replays
 	switch k.String() {
-	case "up", "k":
+	case "up":
 		if !r.move(-1) {
 			return r.input.Focus()
 		}
+	case "k": // stops at the top: in the field, the next k would be typed
+		r.move(-1)
 	case "down", "j":
 		r.move(1)
 	case "pgup":

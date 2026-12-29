@@ -17,13 +17,11 @@ type screen interface {
 }
 
 func newMatchScreen(tl *game.Timeline, w, h int) screen {
-	return matchScreen{Model: viewer.New(tl, w, h), live: tl.Info().Live}
+	return matchScreen{viewer.New(tl, w, h)}
 }
 
 type matchScreen struct {
 	viewer.Model
-	live   bool
-	resume []tea.Msg // keys that undo what Hide did
 }
 
 func (s matchScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
@@ -32,37 +30,8 @@ func (s matchScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 	return s, cmd
 }
 
-// Hide pauses a replay by pressing the viewer's own pause key. Just holding
-// back its frames would skip up to a second, times the speed, on return.
-// Live matches keep going. Init returns the pending frame, so it is nil
-// when nothing is playing.
 func (s matchScreen) Hide(hidden bool) (screen, tea.Cmd) {
-	var (
-		pause tea.Msg = tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
-		help  tea.Msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}}
-		cmds  []tea.Cmd
-	)
-	press := func(k tea.Msg) {
-		var cmd tea.Cmd
-		s.Model, cmd = s.Model.Update(k)
-		cmds = append(cmds, cmd)
-	}
-	if !hidden {
-		keys := s.resume
-		s.resume = nil
-		for _, k := range keys {
-			press(k)
-		}
-		return s, tea.Batch(cmds...)
-	}
-	if s.live || s.Model.Init() == nil {
-		return s, nil
-	}
-	press(pause)
-	s.resume = []tea.Msg{pause}
-	if s.Model.Init() != nil { // the open help swallowed the key and closed
-		press(pause)
-		s.resume = append(s.resume, help)
-	}
-	return s, tea.Batch(cmds...)
+	var cmd tea.Cmd
+	s.Model, cmd = s.Model.SetHidden(hidden)
+	return s, cmd
 }

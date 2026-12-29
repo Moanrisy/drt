@@ -47,7 +47,8 @@ type playback struct {
 	pos        float64
 	start, end float64
 	playing    bool
-	speed      int // index into speeds
+	held       bool // stands still while covered, whatever playing says
+	speed      int  // index into speeds
 	// tickID is the one tick being waited for, 0 for none. Each tick has
 	// its own id, so a duplicate or stale one is ignored.
 	tickID int64
@@ -84,7 +85,7 @@ func (p *playback) schedule() tea.Cmd {
 	// At the end of finished data there is nothing left to animate, but
 	// playing stays set so that seeking back carries on.
 	finished := p.tl.Ended() && (!p.started || p.pos >= p.end)
-	if !p.playing || finished {
+	if !p.playing || p.held || finished {
 		p.tickID = 0
 		return nil
 	}
@@ -205,6 +206,7 @@ func (p *playback) seek(t float64) {
 	}
 	p.pos = math.Max(p.start, math.Min(p.end, t))
 	p.following = false
+	p.jumpAt = time.Time{} // the next kill jump starts from here
 	if p.live() && p.pos >= p.target {
 		p.pos, p.following = p.target, p.playing
 		p.speed = normalSpeed
