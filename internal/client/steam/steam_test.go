@@ -48,14 +48,12 @@ func TestGetRealtimeStats(t *testing.T) {
 func TestInt(t *testing.T) {
 	for in, want := range map[string]Int{
 		`90300731779014684`: 90300731779014684, `"90300731779014684"`: 90300731779014684,
-		`null`: 0, `""`: 0, `-44`: -44, `12.0`: 12,
+		`null`: 0, `""`: 0, `"abc"`: 0, `{}`: 0, `"NaN"`: 0, `1e300`: 0, `-44`: -44, `12.0`: 12,
 	} {
 		var got Int
 		require.NoError(t, json.Unmarshal([]byte(in), &got), in)
 		require.Equal(t, want, got, in)
 	}
-	var got Int
-	require.Error(t, json.Unmarshal([]byte(`"abc"`), &got))
 }
 
 func TestErrors(t *testing.T) {
@@ -124,4 +122,30 @@ func TestCancel(t *testing.T) {
 	defer cancel()
 	_, err := c.GetRealtimeStats(ctx, "1")
 	require.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+// One odd field must cost that field only, not the whole answer.
+func TestOddFieldsDegrade(t *testing.T) {
+	get := func(body string) (*Stats, error) {
+		c := serve(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, body) })
+		return c.GetRealtimeStats(context.Background(), "1")
+	}
+	s, err := get(`{"match":{"match_id":"7","game_time":60,"game_state":"playing","league_id":{}},"buildings":{},"graph_data":[],
+		"teams":[{"team_number":"2","team_name":5,"score":null,"players":[{"heroid":8,"level":[],"x":"0.1","y":0.2,"items":null}]}]}`)
+	require.NoError(t, err)
+	require.EqualValues(t, 7, s.Match.ID())
+	require.EqualValues(t, 60, s.Match.GameTime)
+	require.Zero(t, s.Match.GameState)
+	require.EqualValues(t, 2, s.Teams[0].Number)
+	require.EqualValues(t, 8, s.Teams[0].Players[0].HeroID)
+	require.Equal(t, .2, s.Teams[0].Players[0].Y)
+
+	// Without game_time a match would stand still at 0:00.
+	s, err = get(`{"match":{"timestamp":300},"teams":[{}]}`)
+	require.NoError(t, err)
+	require.EqualValues(t, 300, s.Match.GameTime)
+	for _, body := range []string{`{"match":{},"teams":[{}]}`, `{"match":null,"teams":[{}]}`, `{"teams":[{}]}`, `[]`, `null`} {
+		_, err = get(body)
+		require.ErrorIs(t, err, ErrUnavailable, body)
+	}
 }

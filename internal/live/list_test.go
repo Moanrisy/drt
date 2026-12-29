@@ -134,3 +134,18 @@ func TestSlots(t *testing.T) {
 	got, _ = odd.bySlot()
 	require.Equal(t, []int{1, 2, 3, 0, 0, 0, 0, 0, 0, 0}, got)
 }
+
+func TestListSkipsOddEntries(t *testing.T) {
+	body := `[5,null,{"match_id":{}},{"match_id":7,"game_mode":2,"team_name_radiant":3,"team_name_dire":"B","players":{}},
+		{"match_id":"8","game_mode":"2","players":[null,4,{"hero_id":"9","team":1,"team_slot":1}]}]`
+	s := newService(t, "", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, body) })
+	ms, err := s.List(context.Background())
+	require.NoError(t, err)
+	require.Len(t, ms, 2)
+	require.Equal(t, "B", ms[0].Info.DireName)
+	require.Contains(t, ms[1].HeroIDs, 9)
+
+	body = `{"error":"down"}`
+	_, err = s.List(context.Background())
+	require.Error(t, err)
+}

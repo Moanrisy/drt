@@ -84,10 +84,20 @@ func (t *tracker) updateBuildings(st *steam.Stats) (out []game.Building, fallen 
 	return out, fallen
 }
 
-// ancientFallen relies on the known layout, as a fallen ancient is blank.
+// ancientFallen relies on the known layout, as a fallen ancient is blank. An
+// ancient that stands elsewhere in the list means the layout has changed.
 func (t *tracker) ancientFallen(st *steam.Stats) bool {
 	bs := st.Buildings
-	return len(bs) == len(layout) && !blankList(bs) && (bs[17].Destroyed || bs[35].Destroyed)
+	if len(bs) != len(layout) || blankList(bs) {
+		return false
+	}
+	standing := map[steam.Int]bool{}
+	for _, b := range bs {
+		if b.Type == steam.TypeAncient && !b.Destroyed {
+			standing[b.Team] = true
+		}
+	}
+	return bs[17].Destroyed && !standing[steam.TeamRadiant] || bs[35].Destroyed && !standing[steam.TeamDire]
 }
 
 func (b building) gameTeam() game.Team {

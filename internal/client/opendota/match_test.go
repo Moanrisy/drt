@@ -107,3 +107,21 @@ func TestRecentPro(t *testing.T) {
 	assert.Equal(t, []ProMatch{{MatchID: 9, StartTime: 5, Duration: 60, RadiantName: "A",
 		LeagueName: "EPL", RadiantScore: 1, DireScore: 2}}, got)
 }
+
+func TestOddTypes(t *testing.T) {
+	d, err := serve(t, 200, `{"match_id":"42","cluster":"413","replay_salt":9,"region":"eu","radiant_name":5,"radiant_win":null,"dire_name":"B"}`).
+		FetchMatchDetail(context.Background(), 42)
+	require.NoError(t, err)
+	assert.Equal(t, int64(42), d.MatchID)
+	assert.Equal(t, "B", d.DireName)
+	assert.Equal(t, "http://replay413.dota2.com.cn/570/42_9.dem.bz2", d.ReplayURL, "clusters in China")
+
+	_, err = serve(t, 200, `[]`).FetchMatchDetail(context.Background(), 42)
+	assert.ErrorIs(t, err, ErrFetchMatchDetail)
+
+	got, err := serve(t, 200, `[{"match_id":"9","duration":"60","radiant_name":7},"odd",{},null,{"match_id":8}]`).RecentPro(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, []ProMatch{{MatchID: 9, Duration: 60}, {MatchID: 8}}, got)
+	_, err = serve(t, 200, `{"error":"x"}`).RecentPro(context.Background())
+	assert.ErrorIs(t, err, ErrFetchMatchDetail)
+}

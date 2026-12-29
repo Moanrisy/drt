@@ -45,14 +45,14 @@ func List(dir string) ([]File, error) {
 	return files, nil
 }
 
-// Find returns the newest replay of a match in dir.
+// Find returns the newest replay of a match in dir. Empty files do not count.
 func Find(dir string, matchID int64) (File, bool) {
 	if matchID <= 0 {
 		return File{}, false
 	}
 	files, _ := List(dir)
 	for _, f := range files {
-		if f.MatchID == matchID {
+		if f.MatchID == matchID && f.Size > 0 {
 			return f, true
 		}
 	}

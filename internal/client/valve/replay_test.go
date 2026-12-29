@@ -35,10 +35,12 @@ func assertEmptyDir(t *testing.T, dir string) {
 }
 
 func TestDownload(t *testing.T) {
-	data := bytes.Repeat([]byte("replay"), 50_000)
+	data := bytes.Repeat([]byte("PBDEMS2\x00"), 50_000)
 	requests := 0
-	r, url := serve(t, func(w http.ResponseWriter, _ *http.Request) {
-		requests++
+	r, url := serve(t, func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodGet {
+			requests++
+		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 		w.Write(data)
 	})
@@ -67,6 +69,7 @@ func TestDownload(t *testing.T) {
 
 func TestDownloadUnknownSizeIsThrottled(t *testing.T) {
 	r, url := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte("PBDEMS2"))
 		for range 200 {
 			w.Write([]byte("chunk"))
 			w.(http.Flusher).Flush()
@@ -93,6 +96,10 @@ func TestDownloadFailuresLeaveNothing(t *testing.T) {
 		{"empty", func(http.ResponseWriter, *http.Request) {}, ErrDownloadReplay},
 		{"web page", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Write([]byte("<html>log in</html>"))
+		}, ErrDownloadReplay},
+		{"login page without a type", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header()["Content-Type"] = nil
 			w.Write([]byte("<html>log in</html>"))
 		}, ErrDownloadReplay},
 		{"cut short", func(w http.ResponseWriter, _ *http.Request) {
@@ -132,6 +139,7 @@ func TestDownloadStall(t *testing.T) {
 
 func TestSlowDownloadIsNotAStall(t *testing.T) {
 	r, url := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte("PBDEMS2"))
 		for range 8 {
 			w.Write([]byte("x"))
 			w.(http.Flusher).Flush()
@@ -154,7 +162,7 @@ func TestDownloadCancel(t *testing.T) {
 }
 
 func TestStalePartsAreRemoved(t *testing.T) {
-	r, url := serve(t, func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("data")) })
+	r, url := serve(t, func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("PBDEMS2")) })
 	dir := t.TempDir()
 	old, fresh := filepath.Join(dir, "1.dem.bz2.1.part"), filepath.Join(dir, "2.dem.bz2.2.part")
 	require.NoError(t, os.WriteFile(old, nil, 0o600))
@@ -172,6 +180,7 @@ func TestFileName(t *testing.T) {
 	r := NewDefaultReplay()
 	for _, good := range []string{
 		"http://replay153.valve.net/570/7132230434_1635105612.dem.bz2",
+		"http://replay413.dota2.com.cn/570/1_2.dem.bz2",
 		"https://REPLAY1.Valve.Net/570/1_2.dem.zst?x=/../a",
 	} {
 		_, err := r.fileName(good)
@@ -181,6 +190,7 @@ func TestFileName(t *testing.T) {
 		"", "::", "1_2.dem.bz2",
 		"ftp://replay1.valve.net/570/1_2.dem.bz2",
 		"file:///570/1_2.dem.bz2",
+		"http://evildota2.com.cn/570/1_2.dem.bz2",
 		"http://valve.net/570/1_2.dem.bz2",
 		"http://evilvalve.net/570/1_2.dem.bz2",
 		"http://replay1.valve.net.evil.com/570/1_2.dem.bz2",
@@ -196,4 +206,62 @@ func TestFileName(t *testing.T) {
 		_, err := r.fileName(bad)
 		assert.ErrorIs(t, err, ErrInvalidURL, bad)
 	}
+}
+
+// A file someone copied here half finished, or that a crash left unwritten.
+func TestIncompleteFileOnDisk(t *testing.T) {
+	full := []byte("BZh the whole replay")
+	for _, tt := range []struct {
+		name  string
+		h     http.HandlerFunc
+		fresh bool
+	}{
+		{"replaced", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Length", strconv.Itoa(len(full)))
+			w.Write(full)
+		}, true},
+		{"expired", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(404) }, false},
+		{"size unknown", func(w http.ResponseWriter, _ *http.Request) { w.(http.Flusher).Flush(); w.Write(full) }, false},
+		{"login page", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html")
+			w.Header().Set("Content-Length", "6")
+			w.Write([]byte("<html>"))
+		}, false},
+		{"download fails", func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Content-Length", strconv.Itoa(len(full)))
+			w.Write(full[:5])
+		}, false},
+		{"hangs", func(_ http.ResponseWriter, req *http.Request) { <-req.Context().Done() }, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r, url := serve(t, tt.h)
+			r.check = 200 * time.Millisecond
+			dir := t.TempDir()
+			dst := filepath.Join(dir, "123_456.dem.bz2")
+			require.NoError(t, os.WriteFile(dst, []byte("BZh half"), 0o600))
+			p, err := r.Download(context.Background(), url, dir, nil)
+			require.NoError(t, err)
+			require.Equal(t, dst, p)
+			b, err := os.ReadFile(p)
+			require.NoError(t, err)
+			assert.Equal(t, tt.fresh, bytes.Equal(b, full))
+			entries, _ := os.ReadDir(dir)
+			assert.Len(t, entries, 1)
+		})
+	}
+
+	r, url := serve(t, hang)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "123_456.dem.bz2"), []byte("BZh half"), 0o600))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := r.Download(ctx, url, dir, nil)
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
+func TestFindSkipsEmptyFiles(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "5_1.dem.bz2"), nil, 0o600))
+	_, ok := Find(dir, 5)
+	assert.False(t, ok)
 }

@@ -19,6 +19,10 @@ const (
 	goneLimit = 5
 	// A clock that stands still this long is a dead server, not a pause.
 	frozenLimit = 30 * time.Minute
+	// With nothing on screen yet, the list is better than waiting any longer.
+	uselessLimit = 4
+	// More kills or deaths than this between two updates are bad data.
+	maxGained = 50
 )
 
 // watchSteam follows m with full stats. It reports true when Steam cannot
@@ -32,10 +36,13 @@ func (s *Service) watchSteam(ctx context.Context, m Match, tl *game.Timeline, on
 			return false
 		}
 		if err == nil {
-			gone = 0
 			err = t.update(st)
-		} else if errors.Is(err, steam.ErrUnavailable) {
+		}
+		switch {
+		case errors.Is(err, steam.ErrUnavailable):
 			gone++
+		case err == nil || errors.Is(err, errDrafting):
+			gone = 0
 		}
 		onStatus(err)
 
@@ -60,6 +67,9 @@ func (s *Service) watchSteam(ctx context.Context, m Match, tl *game.Timeline, on
 			if errors.Is(err, steam.ErrThrottled) || errors.Is(err, steam.ErrBadKey) {
 				failures = max(failures, 3)
 			}
+		}
+		if tl.Len() == 0 && failures >= uselessLimit {
+			return true
 		}
 		if !wait(ctx, s.backoff(s.steamEvery, failures)) {
 			return false
@@ -97,7 +107,8 @@ func (t *tracker) update(st *steam.Stats) error {
 		return steam.ErrUnavailable
 	}
 	state := st.Match.GameState
-	if state > 0 && state < steam.StatePreGame {
+	ended := state == steam.StatePostGame || state == steam.StateDisconnect
+	if state != 0 && state != steam.StatePreGame && state != steam.StateInProgress && !ended {
 		// The clock here is unrelated to the match clock: adding a snapshot
 		// now could make all of the pre-game look like the past.
 		t.over = time.Since(t.lastNews) > frozenLimit
@@ -114,7 +125,7 @@ func (t *tracker) update(st *steam.Stats) error {
 	}
 	// Twice, so that one odd response cannot end the match.
 	defer func() {
-		if state >= steam.StatePostGame || t.ancientDown >= 2 || time.Since(t.lastNews) > frozenLimit {
+		if ended || t.ancientDown >= 2 || time.Since(t.lastNews) > frozenLimit {
 			t.over = true
 		}
 	}()
@@ -217,20 +228,18 @@ func (t *tracker) players(st *steam.Stats) (out []game.Player, ok bool) {
 }
 
 // byTeamSlot orders one team's players. Older responses have no team_slot
-// but list players in order.
+// but list players in order, so that is used when the slots make no sense.
 func byTeamSlot(ps []steam.Player) (out [5]*steam.Player) {
 	for i := range ps {
-		if ps[i].TeamSlot == nil {
+		in := ps[i].TeamSlot
+		if in == nil || *in < 0 || *in > 4 || out[*in] != nil {
+			out = [5]*steam.Player{}
 			for j := range min(len(ps), 5) {
 				out[j] = &ps[j]
 			}
 			return out
 		}
-	}
-	for i := range ps {
-		if in := *ps[i].TeamSlot; in >= 0 && in < 5 {
-			out[in] = &ps[i]
-		}
+		out[*in] = &ps[i]
 	}
 	return out
 }
@@ -289,7 +298,7 @@ func toMap(x, y, scale float64) (float64, float64) {
 func (t *tracker) trackDeaths(now float64, players []game.Player) {
 	for i := range players {
 		p, d := &players[i], &t.deaths[i]
-		if t.started && p.Deaths > t.last.Players[i].Deaths {
+		if t.started && t.last.Players[i].HeroID != 0 && p.Deaths > t.last.Players[i].Deaths {
 			*d = death{dead: true, at: now, x: p.X, y: p.Y, hasPos: p.HasPos,
 				// A little over the real time at every level.
 				maxRespawn: float64(min(100, 10+4*p.Level))}
@@ -310,6 +319,12 @@ func killEvents(now float64, before, after []game.Player) []game.Event {
 		var killers, victims []int // slots, once per kill or death
 		sameKiller, sameVictim := true, true
 		for i := range after {
+			if before[i].HeroID == 0 { // was missing: these counts are not news
+				continue
+			}
+			if after[i].Kills-before[i].Kills > maxGained || after[i].Deaths-before[i].Deaths > maxGained {
+				continue
+			}
 			if after[i].Team == winner {
 				for n := before[i].Kills; n < after[i].Kills; n++ {
 					sameKiller = sameKiller && (len(killers) == 0 || killers[0] == i)

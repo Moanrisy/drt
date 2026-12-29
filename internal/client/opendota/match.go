@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/ronaudinho/drt/internal/client/steam"
 )
 
 const (
@@ -61,9 +63,17 @@ func (api *API) FetchMatchDetail(ctx context.Context, matchID int64) (MatchDetai
 		return MatchDetail{}, ErrMatchNotFound
 	}
 
-	var m matchResponse
-	if err := api.get(ctx, fmt.Sprintf("/matches/%d", matchID), &m); err != nil {
+	var fields map[string]json.RawMessage // refuses anything but an object
+	if err := api.get(ctx, fmt.Sprintf("/matches/%d", matchID), &fields); err != nil {
 		return MatchDetail{}, err
+	}
+	body, err := json.Marshal(fields)
+	if err != nil {
+		return MatchDetail{}, fmt.Errorf("%w: %w", ErrFetchMatchDetail, err)
+	}
+	var m matchResponse
+	if err := steam.Unmarshal(body, &m); err != nil {
+		return MatchDetail{}, fmt.Errorf("%w: %w", ErrFetchMatchDetail, err)
 	}
 	// OpenDota sometimes reports a missing match as 200 with an error body.
 	if m.MatchID == 0 {
@@ -71,22 +81,27 @@ func (api *API) FetchMatchDetail(ctx context.Context, matchID int64) (MatchDetai
 	}
 
 	d := MatchDetail{
-		MatchID:      m.MatchID,
+		MatchID:      int64(m.MatchID),
 		ReplayURL:    m.ReplayURL,
-		Region:       m.Region,
-		Cluster:      m.Cluster,
-		ReplaySalt:   m.ReplaySalt,
-		StartTime:    m.StartTime,
-		Duration:     m.Duration,
+		Region:       int32(m.Region),
+		Cluster:      int64(m.Cluster),
+		ReplaySalt:   int64(m.ReplaySalt),
+		StartTime:    int64(m.StartTime),
+		Duration:     int(m.Duration),
 		RadiantName:  firstName(m.RadiantName, m.RadiantTeam.Name),
 		DireName:     firstName(m.DireName, m.DireTeam.Name),
 		LeagueName:   firstName(m.League.Name),
-		RadiantScore: m.RadiantScore,
-		DireScore:    m.DireScore,
+		RadiantScore: int(m.RadiantScore),
+		DireScore:    int(m.DireScore),
 		RadiantWin:   m.RadiantWin,
 	}
 	if d.ReplayURL == "" && d.Cluster > 0 && d.ReplaySalt > 0 {
-		d.ReplayURL = fmt.Sprintf("http://replay%d.valve.net/570/%d_%d.dem.bz2", d.Cluster, d.MatchID, d.ReplaySalt)
+		domain := "valve.net"
+		switch d.Cluster {
+		case 413, 415, 417: // in China, as in OpenDota's own buildReplayUrl
+			domain = "dota2.com.cn"
+		}
+		d.ReplayURL = fmt.Sprintf("http://replay%d.%s/570/%d_%d.dem.bz2", d.Cluster, domain, d.MatchID, d.ReplaySalt)
 	}
 	if d.ReplayURL == "" {
 		return d, ErrReplayNotAvailable
@@ -96,15 +111,27 @@ func (api *API) FetchMatchDetail(ctx context.Context, matchID int64) (MatchDetai
 
 // RecentPro lists the latest finished professional matches, newest first.
 func (api *API) RecentPro(ctx context.Context) ([]ProMatch, error) {
-	var matches []ProMatch
-	if err := api.get(ctx, "/proMatches", &matches); err != nil {
+	var rows []json.RawMessage
+	if err := api.get(ctx, "/proMatches", &rows); err != nil {
 		return nil, err
 	}
-	for i := range matches {
-		m := &matches[i]
-		m.RadiantName = firstName(m.RadiantName)
-		m.DireName = firstName(m.DireName)
-		m.LeagueName = firstName(m.LeagueName)
+	var matches []ProMatch
+	for _, row := range rows {
+		var m proResponse
+		if err := steam.Unmarshal(row, &m); err != nil || m.MatchID == 0 {
+			continue // one odd row must not hide the others
+		}
+		matches = append(matches, ProMatch{
+			MatchID:      int64(m.MatchID),
+			StartTime:    int64(m.StartTime),
+			Duration:     int(m.Duration),
+			RadiantName:  firstName(m.RadiantName),
+			DireName:     firstName(m.DireName),
+			LeagueName:   firstName(m.LeagueName),
+			RadiantScore: int(m.RadiantScore),
+			DireScore:    int(m.DireScore),
+			RadiantWin:   m.RadiantWin,
+		})
 	}
 	return matches, nil
 }

@@ -86,3 +86,13 @@ func TestEnvOverridesAreNotSaved(t *testing.T) {
 	require.NotContains(t, string(b), "env")
 	require.Contains(t, string(b), "filedir")
 }
+
+// Windows editors and PowerShell put a byte order mark in front.
+func TestFileWithByteOrderMark(t *testing.T) {
+	path := sandbox(t)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, os.WriteFile(path, []byte("\ufeff"+`{"steam_api_key":"k","replay_dir":"d"}`), 0o600))
+	c, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, Config{SteamKey: "k", ReplayDir: "d"}, c)
+}

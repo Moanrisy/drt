@@ -1,5 +1,7 @@
 package opendota
 
+import "github.com/ronaudinho/drt/internal/client/steam"
+
 // MatchDetail is what the viewer needs to know about one match. Text fields are
 // empty when OpenDota has no value, which is normal outside league games.
 type MatchDetail struct {
@@ -33,25 +35,39 @@ type ProMatch struct {
 	RadiantWin   bool   `json:"radiant_win"`
 }
 
+// proResponse mirrors one row of OpenDota's /proMatches.
+type proResponse struct {
+	MatchID      steam.Int `json:"match_id"`
+	StartTime    steam.Int `json:"start_time"`
+	Duration     steam.Int `json:"duration"`
+	RadiantName  string    `json:"radiant_name"`
+	DireName     string    `json:"dire_name"`
+	LeagueName   string    `json:"league_name"`
+	RadiantScore steam.Int `json:"radiant_score"`
+	DireScore    steam.Int `json:"dire_score"`
+	RadiantWin   bool      `json:"radiant_win"`
+}
+
 type named struct {
 	Name string `json:"name"`
 }
 
 // matchResponse mirrors the parts of OpenDota's /matches/{id} that we read.
+// Steam.Int takes numbers and strings.
 type matchResponse struct {
-	MatchID      int64  `json:"match_id"`
-	ReplayURL    string `json:"replay_url"`
-	Region       int32  `json:"region"`
-	Cluster      int64  `json:"cluster"`
-	ReplaySalt   int64  `json:"replay_salt"`
-	StartTime    int64  `json:"start_time"`
-	Duration     int    `json:"duration"`
-	RadiantName  string `json:"radiant_name"`
-	DireName     string `json:"dire_name"`
-	RadiantTeam  named  `json:"radiant_team"`
-	DireTeam     named  `json:"dire_team"`
-	League       named  `json:"league"`
-	RadiantScore int    `json:"radiant_score"`
-	DireScore    int    `json:"dire_score"`
-	RadiantWin   bool   `json:"radiant_win"`
+	MatchID      steam.Int `json:"match_id"`
+	ReplayURL    string    `json:"replay_url"`
+	Region       steam.Int `json:"region"`
+	Cluster      steam.Int `json:"cluster"`
+	ReplaySalt   steam.Int `json:"replay_salt"`
+	StartTime    steam.Int `json:"start_time"`
+	Duration     steam.Int `json:"duration"`
+	RadiantName  string    `json:"radiant_name"`
+	DireName     string    `json:"dire_name"`
+	RadiantTeam  named     `json:"radiant_team"`
+	DireTeam     named     `json:"dire_team"`
+	League       named     `json:"league"`
+	RadiantScore steam.Int `json:"radiant_score"`
+	DireScore    steam.Int `json:"dire_score"`
+	RadiantWin   bool      `json:"radiant_win"`
 }

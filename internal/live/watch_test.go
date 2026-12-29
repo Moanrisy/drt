@@ -152,9 +152,17 @@ func TestDeathAndRespawn(t *testing.T) {
 	require.True(t, at(200, func(p *steam.Player) { p.Deaths++ }).Alive, "nobody is dead that long")
 }
 
+func pickedPlayers() []game.Player {
+	ps := blankPlayers()
+	for i := range ps {
+		ps[i].HeroID = i + 1
+	}
+	return ps
+}
+
 func TestKillEvents(t *testing.T) {
 	run := func(kills, deaths map[int]int) [][3]int {
-		before, after := blankPlayers(), blankPlayers()
+		before, after := pickedPlayers(), pickedPlayers()
 		for i, n := range kills {
 			after[i].Kills += n
 		}
@@ -417,4 +425,111 @@ func TestBackoff(t *testing.T) {
 	require.Equal(t, 4*time.Second, s.backoff(4*time.Second, 0))
 	require.Equal(t, 16*time.Second, s.backoff(4*time.Second, 2))
 	require.Equal(t, time.Minute, s.backoff(4*time.Second, 1000))
+}
+
+// These states come before the match, though their numbers are above post-game's.
+func TestLateNumberedStatesAreNotTheEnd(t *testing.T) {
+	for _, state := range []steam.Int{8, 9, 10, 11, 12} {
+		tr := newTracker()
+		st := realtime(t)
+		st.Match.GameState = state
+		require.ErrorIs(t, tr.update(st), errDrafting, "state %d", state)
+		require.False(t, tr.over)
+		require.Zero(t, tr.tl.Len())
+	}
+	tr := newTracker()
+	st := realtime(t)
+	st.Match.GameState = 7 // disconnected after the match
+	require.NoError(t, tr.update(st))
+	require.True(t, tr.over)
+}
+
+func TestLatePlayerBringsNoOldKills(t *testing.T) {
+	tr := newTracker()
+	st := realtime(t)
+	st.Teams[0].Players = st.Teams[0].Players[:3]
+	require.NoError(t, tr.update(st))
+	st = realtime(t)
+	st.Match.GameTime += 5
+	require.NoError(t, tr.update(st))
+	require.Empty(t, tr.tl.Events())
+	require.True(t, tr.latest().Players[4].Alive)
+}
+
+func TestAbsurdCountsMakeNoEvents(t *testing.T) {
+	before, after := pickedPlayers(), pickedPlayers()
+	after[0].Kills, after[7].Deaths = 1<<20, 1<<20
+	require.Empty(t, killEvents(1, before, after))
+}
+
+func TestOddTeamSlotsUseTheListOrder(t *testing.T) {
+	slot := func(n steam.Int) *steam.Int { return &n }
+	for _, slots := range [][]steam.Int{{128, 129, 130}, {5, 6, 7}, {0, 0, 0}, {1, 2, 5}} {
+		var ps []steam.Player
+		for i, s := range slots {
+			ps = append(ps, steam.Player{HeroID: steam.Int(i + 1), TeamSlot: slot(s)})
+		}
+		got := byTeamSlot(ps)
+		for i := range ps {
+			require.NotNil(t, got[i], "%v", slots)
+			require.EqualValues(t, i+1, got[i].HeroID, "%v", slots)
+		}
+	}
+	got := byTeamSlot([]steam.Player{{HeroID: 1, TeamSlot: slot(4)}, {HeroID: 2, TeamSlot: slot(1)}})
+	require.EqualValues(t, 1, got[4].HeroID)
+	require.EqualValues(t, 2, got[1].HeroID)
+}
+
+// If Valve reorders the list, a lost tower must not look like a lost ancient.
+func TestReorderedBuildingsDoNotEndTheMatch(t *testing.T) {
+	tr := newTracker()
+	for i := range 3 {
+		st := realtime(t)
+		st.Match.GameTime += steam.Int(i)
+		b := st.Buildings
+		b[17], b[3] = steam.Building{Destroyed: true}, b[17]
+		require.NoError(t, tr.update(st))
+	}
+	require.False(t, tr.over)
+}
+
+// Whatever is wrong with Steam's answers, the list still has the score.
+func TestWatchFallsBackOnUselessAnswers(t *testing.T) {
+	for name, body := range map[string]string{
+		"not json": "<html>", "renamed teams": `{"match":{"game_time":5},"teams":[{"number":2,"players":[{"heroid":1}]}]}`,
+		"server error": "",
+	} {
+		s := newService(t, "key", func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == "/live":
+				io.WriteString(w, strings.NewReplacer("%TIME%", "90", "%END%", "1", "%PLAYERS%", "").Replace(listEntry))
+			case body == "":
+				w.WriteHeader(500)
+			default:
+				io.WriteString(w, body)
+			}
+		})
+		tl := s.Watch(context.Background(), Match{Info: game.Info{MatchID: 7}, ServerSteamID: "5", GameTime: 60}, nil)
+		eventually(t, tl.Ended, name)
+		require.True(t, tl.Info().Limited, name)
+		require.Equal(t, 2, tl.Len(), name)
+	}
+}
+
+func TestWatchEndsWhenPlayersAreGone(t *testing.T) {
+	var mu sync.Mutex
+	calls := 0
+	s := newService(t, "key", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if calls++; calls == 1 {
+			b, _ := os.ReadFile("../client/steam/testdata/realtime.json")
+			w.Write(b)
+			return
+		}
+		io.WriteString(w, `{"match":{"game_time":1400},"teams":[{"team_number":2,"players":[]}]}`)
+	})
+	tl := s.Watch(context.Background(), Match{Info: game.Info{MatchID: matchID}, ServerSteamID: "5"}, nil)
+	eventually(t, tl.Ended, "never ended")
+	require.Equal(t, 1, tl.Len())
 }

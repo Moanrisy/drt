@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -59,7 +60,8 @@ func New(key string) *Client {
 	}
 }
 
-// Int is an integer that Steam may send as a number or a string.
+// Int is an integer that Steam may send as a number or a string. Anything
+// else reads as 0, so that one odd field does not cost the whole answer.
 type Int int64
 
 func (i *Int) UnmarshalJSON(b []byte) error {
@@ -72,18 +74,20 @@ func (i *Int) UnmarshalJSON(b []byte) error {
 		*i = Int(n)
 		return nil
 	}
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return fmt.Errorf("not a number: %.40q", s)
+	*i = 0
+	if f, err := strconv.ParseFloat(s, 64); err == nil && math.Abs(f) < 1<<62 {
+		*i = Int(f)
 	}
-	*i = Int(f)
 	return nil
 }
 
-// Game states that matter here (DOTA_GameState). 0 means not sent.
+// Game states that matter here (DOTA_GameState). 0 means not sent. All others,
+// such as 8 (team showcase) and 10 (loading the map), come before the match.
 const (
-	StatePreGame  = 4
-	StatePostGame = 6
+	StatePreGame    = 4
+	StateInProgress = 5
+	StatePostGame   = 6
+	StateDisconnect = 7
 )
 
 // Building types.
@@ -115,6 +119,42 @@ type Match struct {
 	GameTime   Int `json:"game_time"` // the game clock, negative before the horn
 	GameState  Int `json:"game_state"`
 	LeagueID   Int `json:"league_id"`
+
+	hasClock bool
+}
+
+// UnmarshalJSON notices a missing game_time, which would otherwise look like a
+// match that stands still at 0:00. The server's own clock, which also counts
+// the draft, then has to do.
+func (m *Match) UnmarshalJSON(b []byte) error {
+	type plain Match
+	var v struct {
+		plain
+		GameTime  *Int `json:"game_time"`
+		Timestamp *Int `json:"timestamp"`
+	}
+	if err := Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*m = Match(v.plain)
+	for _, clock := range []*Int{v.GameTime, v.Timestamp} {
+		if clock != nil {
+			m.GameTime, m.hasClock = *clock, true
+			break
+		}
+	}
+	return nil
+}
+
+// Unmarshal is json.Unmarshal, except that a value of the wrong type leaves
+// its field zero instead of failing.
+func Unmarshal(b []byte, v any) error {
+	err := json.Unmarshal(b, v)
+	var wrongType *json.UnmarshalTypeError
+	if errors.As(err, &wrongType) {
+		return nil
+	}
+	return err
 }
 
 func (m Match) ID() int64 {
@@ -205,10 +245,10 @@ func (c *Client) GetRealtimeStats(ctx context.Context, serverSteamID string) (*S
 		return nil, ErrUnavailable
 	}
 	var s Stats
-	if err := json.Unmarshal(body, &s); err != nil {
+	if err := Unmarshal(body, &s); err != nil {
 		return nil, fmt.Errorf("steam sent an unreadable answer: %s", c.scrub(err.Error()))
 	}
-	if len(s.Teams) == 0 {
+	if len(s.Teams) == 0 || !s.Match.hasClock {
 		return nil, ErrUnavailable
 	}
 	return &s, nil

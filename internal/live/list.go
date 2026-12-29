@@ -212,8 +212,15 @@ func (s *Service) leagueName(ctx context.Context, id int64) string {
 
 func (s *Service) fetchList(ctx context.Context) (liveList, error) {
 	var l liveList
-	now, err := s.get(ctx, "/live", &l.entries)
+	var rows []json.RawMessage
+	now, err := s.get(ctx, "/live", &rows)
 	l.now = now.Unix()
+	for _, row := range rows {
+		var e entry
+		if steam.Unmarshal(row, &e) == nil && e.MatchID != 0 {
+			l.entries = append(l.entries, e) // one odd row must not hide the others
+		}
+	}
 	return l, err
 }
 

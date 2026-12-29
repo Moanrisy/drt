@@ -11,7 +11,7 @@ var errNotListed = errors.New("match is no longer in the live list")
 
 // missingLimit is how many polls in a row a match may be absent from the
 // list before it counts as over. It covers one refresh by OpenDota (3 min).
-const missingLimit = 12
+const missingLimit = 8
 
 // watchList follows m through OpenDota's list: score, gold lead and heroes.
 func (s *Service) watchList(ctx context.Context, m Match, tl *game.Timeline, onStatus func(error)) {

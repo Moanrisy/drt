@@ -48,7 +48,7 @@ func New(steamKey string) *Service {
 		http:        &http.Client{Timeout: 15 * time.Second},
 		openDotaURL: "https://api.opendota.com/api",
 		steamEvery:  4 * time.Second,
-		listEvery:   15 * time.Second,
+		listEvery:   30 * time.Second, // OpenDota allows 3000 requests a day per address
 		maxBackoff:  time.Minute,
 		leagues:     map[int64]string{},
 	}
