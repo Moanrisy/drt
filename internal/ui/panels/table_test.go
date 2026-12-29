@@ -173,6 +173,20 @@ func TestUnknownRates(t *testing.T) {
 	}
 }
 
+// The stats column of a 120x40 window is 56 cells wide.
+func TestTableKeepsFullNames(t *testing.T) {
+	s := game.Snapshot{}
+	for i, id := range []int{99, 41, 21} { // Bristleback, Faceless Void, Windranger
+		s.Players = append(s.Players, game.Player{Slot: i, HeroID: id, Alive: true, NetWorth: 5000})
+	}
+	out := ansi.Strip(Table(s, TableOptions{Width: 56, Height: 14, Selected: -1}))
+	for _, want := range []string{"Bristleback", "Faceless Void", "Windranger", "GPM/XPM"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+}
+
 func TestTableColour(t *testing.T) {
 	old := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -228,7 +242,8 @@ func TestPrintStats(t *testing.T) {
 	show("dead", Detail(dead, 40, 12))
 }
 
-// The match screen gives the table 56 cells on a 120 column terminal.
+// The match screen gives the table 56 cells on a 120 column terminal. There,
+// full hero names matter more than Gold, which needs a few cells more.
 func TestTableUsesItsRoom(t *testing.T) {
 	s := demoAt(t, 1230)
 	for w := 56; w <= 130; w++ {
@@ -236,6 +251,9 @@ func TestTableUsesItsRoom(t *testing.T) {
 			out := ansi.Strip(Table(s, TableOptions{Width: w, Height: 11, Sort: c, Selected: -1}))
 			head, _, _ := strings.Cut(out, "\n")
 			for _, want := range []string{"Lvl", "K/D/A", "LH/DN", "GPM/XPM", "Gold"} {
+				if want == "Gold" && c != Gold && w < 64 {
+					continue
+				}
 				if !strings.Contains(head, want) && !(c == Level && want == "Lvl") {
 					t.Errorf("w=%d %v: no %s in %q", w, c, want, head)
 				}

@@ -198,7 +198,11 @@ func layoutTable(ps []game.Player, o TableOptions) tableLayout {
 		grow(n)
 		l.fullName = true
 	}
-	add(LastHits, GPM, Gold)
+	add(LastHits, GPM)
+	if l.fullName {
+		grow(full)
+	}
+	add(Gold)
 	if l.fullName {
 		grow(full + 1 + statusWidth)
 	}

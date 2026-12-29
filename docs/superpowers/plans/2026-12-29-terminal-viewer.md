@@ -12,12 +12,12 @@
 - API keys never appear in errors, logs or the repo.
 
 ## Tasks (parallel; each owns only its directories)
-- [ ] 1 Replay parser: `internal/replay`. Checked against OpenDota for match 9177648978.
-- [ ] 2 Data clients: `internal/client/*`, `internal/config`, `internal/live`.
-- [ ] 3 Map and faces: `internal/ui/mapview`, face assets in `internal/heroes`.
-- [ ] 4 Panels: `internal/ui/panels` (header, stats table, detail, timeline bar, events, boss screen).
-- [ ] 5 App shell: `internal/ui`, `cmd/drt`.
-- [ ] 6 Integration, real-replay run, review, README.
+- [x] 1 Replay parser: `internal/replay`. Checked against OpenDota for match 9177648978.
+- [x] 2 Data clients: `internal/client/*`, `internal/config`, `internal/live`.
+- [x] 3 Map and faces: `internal/ui/mapview`, face assets in `internal/heroes`.
+- [x] 4 Panels: `internal/ui/panels` (header, stats table, detail, timeline bar, events, boss screen).
+- [x] 5 App shell: `internal/ui`, `cmd/drt`.
+- [x] 6 Integration, real-replay run, review, README.
 
 ## Review focus
 - Bad/expired match ID or missing replay: message, not exit.

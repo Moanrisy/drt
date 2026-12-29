@@ -28,7 +28,8 @@ Valve deletes old replays, so only recent matches can be downloaded.
 Without a key you get teams, heroes, score and gold lead, updated every few minutes.
 For positions and player stats, press `k` on the Live tab and add a free
 [Steam Web API key](https://steamcommunity.com/dev/apikey), or set `STEAM_API_KEY`.
-Valve delays live data by about two minutes, and it has no health, mana or GPM/XPM.
+Live data runs behind the real match: about two minutes for ranked games, up to 15 for some
+tournaments. It has no health, mana or GPM/XPM.
 
 ### Keys in a match
 
