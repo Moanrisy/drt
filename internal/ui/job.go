@@ -130,7 +130,7 @@ func (j *job) run(ctx context.Context, d Deps, t target) (tl *game.Timeline, err
 	if err != nil {
 		return nil, fmt.Errorf("Could not read the replay: %s. The file may be incomplete: %s. "+
 			"Remove it and open the match again to download a new copy.",
-			strings.TrimRight(explain(err), "."), clean(path))
+			strings.TrimRight(explainFile(err), "."), clean(path))
 	}
 	nameTeams(tl, detail.RadiantName, detail.DireName, detail.LeagueName)
 	return tl, nil

@@ -15,6 +15,7 @@ import (
 	"github.com/ronaudinho/drt/internal/client/steam"
 	"github.com/ronaudinho/drt/internal/heroes"
 	"github.com/ronaudinho/drt/internal/live"
+	"github.com/ronaudinho/drt/internal/ui/viewer"
 )
 
 // ErrKeyFromEnv is SaveKey's answer when the key was stored but the one in
@@ -225,7 +226,15 @@ func (m *Model) watch() tea.Cmd {
 			return watchStatusMsg{id, err, badKey.Load(), wait}
 		}
 	}
-	return tea.Batch(m.show(tl, id, cancel), wait)
+	key := viewer.KeyNone
+	switch {
+	case l.keyBad:
+		key = viewer.KeyRejected
+	case m.deps.Live.HasKey():
+		key = viewer.KeySet
+	}
+	show := m.show(tl, id, cancel)
+	return tea.Batch(show, m.toMatch(key), wait)
 }
 
 func validKey(s string) bool {

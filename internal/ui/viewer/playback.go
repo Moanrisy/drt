@@ -45,6 +45,7 @@ type playback struct {
 
 	started    bool // some data has arrived
 	pos        float64
+	furthest   float64 // latest pos ever reached; what lies ahead is a spoiler
 	start, end float64
 	playing    bool
 	held       bool // stands still while covered, whatever playing says
@@ -126,7 +127,7 @@ func (p *playback) observe() {
 	first := !p.started
 	if first {
 		p.started, p.arrived, p.end = true, now, end
-		p.pos, p.following = start, live
+		p.pos, p.furthest, p.following = start, start, live
 	} else if end > p.end {
 		p.gaps = append(p.gaps[max(0, len(p.gaps)-7):len(p.gaps):len(p.gaps)], end-p.end)
 		p.arrived, p.end = now, end
@@ -143,6 +144,7 @@ func (p *playback) observe() {
 	p.target = math.Max(start, p.end+math.Min(age, delay)-delay)
 	if first {
 		p.pos = p.target
+		p.reach()
 	}
 }
 
@@ -169,6 +171,7 @@ func (p *playback) advance() {
 	if !p.started || !p.playing {
 		return
 	}
+	defer p.reach()
 	if !p.following {
 		p.pos = math.Min(p.end, p.pos+step*speeds[p.speed])
 		if p.live() && p.speed >= normalSpeed && p.pos >= p.target {
@@ -184,6 +187,13 @@ func (p *playback) advance() {
 	// Run a little fast or slow to meet the target instead of jumping.
 	rate := 1 + math.Max(-0.5, math.Min(3, off/2))
 	p.pos = math.Max(p.start, math.Min(p.end, p.pos+step*rate))
+}
+
+func (p *playback) reach() { p.furthest = math.Max(p.furthest, p.pos) }
+
+// seen is the events the user may know about.
+func (p *playback) seen() []game.Event {
+	return p.events[:sort.Search(len(p.events), func(i int) bool { return p.events[i].Time > p.furthest })]
 }
 
 func (p *playback) toggle() {
@@ -207,6 +217,7 @@ func (p *playback) seek(t float64) {
 	p.pos = math.Max(p.start, math.Min(p.end, t))
 	p.following = false
 	p.jumpAt = time.Time{} // the next kill jump starts from here
+	defer p.reach()
 	if p.live() && p.pos >= p.target {
 		p.pos, p.following = p.target, p.playing
 		p.speed = normalSpeed
@@ -291,8 +302,9 @@ func (p *playback) status() string {
 	case live && !p.playing:
 		return join("paused", behind)
 	case live && p.following:
-		if d := p.now().Sub(p.arrived).Seconds(); d > math.Max(60, 4*p.delay()) {
-			return "LIVE, no change for " + clock(d)
+		// Frames keep coming while live, so this counts on by itself.
+		if d := p.now().Sub(p.arrived); d.Seconds() > math.Max(20, 4*p.delay()) {
+			return "LIVE, updated " + ago(d)
 		}
 		return "LIVE"
 	case live:
@@ -310,6 +322,13 @@ func join(a, b string) string {
 		return a + b
 	}
 	return a + " " + b
+}
+
+func ago(d time.Duration) string {
+	if d < time.Minute {
+		return fmt.Sprintf("%ds ago", int(d.Seconds()))
+	}
+	return fmt.Sprintf("%dm ago", int(d.Minutes()))
 }
 
 func clock(sec float64) string {

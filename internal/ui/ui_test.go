@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,6 +38,7 @@ type fakeLive struct {
 	err      error
 	calls    int
 	watchCtx context.Context
+	limited  bool // Watch finds scores only
 	status   func(error)
 }
 
@@ -62,8 +66,12 @@ func (f *fakeLive) set(list []live.Match, err error) {
 func (f *fakeLive) Watch(ctx context.Context, m live.Match, onStatus func(error)) *game.Timeline {
 	f.watchCtx, f.status = ctx, onStatus
 	info := m.Info
-	info.Live = true
-	return game.NewTimeline(info)
+	info.Live, info.Limited = true, f.limited
+	tl := game.NewTimeline(info)
+	if f.limited {
+		tl.Append(game.Snapshot{Time: 5})
+	}
+	return tl
 }
 
 // fakeScreen records what a match screen is told.
@@ -832,4 +840,120 @@ func TestCleanLineSeparators(t *testing.T) {
 	if got := clean("a\u2028b\u2029c"); got != "a b c" {
 		t.Errorf("got %q", got)
 	}
+}
+
+func TestTypingStartsEmpty(t *testing.T) {
+	h := newHarness(t, func(d *Deps, _ *Options) {
+		d.Download = func(ctx context.Context, _ string, _ func(int64, int64)) (string, error) {
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+	})
+	h.press("tab")
+	h.see("Alpha")
+	h.press("/", "555", "enter")
+	h.see("Downloading")
+	h.press("esc", "/", "77")
+	if got := h.m.replays.input.Value(); got != "77" {
+		t.Errorf("after a cancel: %q", got)
+	}
+	h.press("esc", "/", "88")
+	if got := h.m.replays.input.Value(); got != "88" {
+		t.Errorf("after leaving the field: %q", got)
+	}
+	h.send(tea.MouseMsg{X: 20, Y: headLines, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if got := h.m.replays.input.Value(); got != "88" {
+		t.Errorf("a click while typing lost the text: %q", got)
+	}
+}
+
+func TestInterruptedDownloadCanBeRetried(t *testing.T) {
+	var tries atomic.Int32
+	h := newHarness(t, func(d *Deps, o *Options) {
+		o.Open = "555"
+		dl := d.Download
+		d.Download = func(ctx context.Context, u string, p func(int64, int64)) (string, error) {
+			if tries.Add(1) == 1 {
+				return "", fmt.Errorf("%w: %w", valve.ErrDownloadReplay, io.ErrUnexpectedEOF)
+			}
+			return dl(ctx, u, p)
+		}
+	})
+	h.see("Download was interrupted, press enter to try again")
+	h.press("enter")
+	h.until("match", func() bool { return h.m.match != nil })
+}
+
+func TestExplain(t *testing.T) {
+	refused := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connectex: No connection could be made")}
+	proxy := &url.Error{Op: "Get", URL: "https://api.opendota.com/x", Err: &net.OpError{Op: "proxyconnect", Net: "tcp", Err: refused}}
+	reset := &net.OpError{Op: "read", Net: "tcp", Err: errors.New("wsarecv: An existing connection was forcibly closed")}
+	const offline, lost = "no network connection", "connection was lost"
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("%w: %w", opendota.ErrNetwork, proxy), offline},
+		{fmt.Errorf("%w: %w", valve.ErrDownloadReplay, proxy), offline},
+		{fmt.Errorf("cannot reach OpenDota: %w", &url.Error{Op: "Get", URL: "x", Err: refused}), offline},
+		{fmt.Errorf("%w: Get x: proxyconnect tcp: connectex: y", steam.ErrNetwork), offline},
+		{fmt.Errorf("%w: it answered HTTP 502", steam.ErrNetwork), "it answered HTTP 502"},
+		{fmt.Errorf("%w: %w", opendota.ErrNetwork, io.ErrUnexpectedEOF), lost},
+		{fmt.Errorf("cannot reach OpenDota: %w", &url.Error{Op: "Get", URL: "x", Err: io.EOF}), lost},
+		{fmt.Errorf("%w: %w", valve.ErrDownloadReplay, reset), "download was interrupted"},
+		{fmt.Errorf("%w: got 5 of 9 bytes", valve.ErrDownloadReplay), "download was interrupted"},
+		{fmt.Errorf("%w: %w", opendota.ErrFetchMatchDetail, errors.New("invalid character '<'")), "unusable answer"},
+		{&url.Error{Op: "Get", URL: "x", Err: errors.New("tls: odd")}, "cannot reach the server"},
+		{fmt.Errorf("%w: server answered 503", valve.ErrDownloadReplay), "server answered 503"},
+		{valve.ErrStalled, "stalled"},
+	} {
+		got := explain(c.err)
+		if !strings.Contains(got, c.want) {
+			t.Errorf("%v\n gives %q, want %q", c.err, got, c.want)
+		}
+		for _, raw := range []string{"EOF", "tcp", "connectex", "wsarecv", "invalid char", "tls:", "https://", "Dota"} {
+			if strings.Contains(got, raw) {
+				t.Errorf("%q still has %q", got, raw)
+			}
+		}
+	}
+}
+
+// A damaged file is not a network problem.
+func TestDamagedFileMessage(t *testing.T) {
+	h := newHarness(t, func(d *Deps, o *Options) {
+		o.Open = "555"
+		d.Parse = func(context.Context, string, func(float64)) (*game.Timeline, error) {
+			return nil, fmt.Errorf("read replay: %w", io.ErrUnexpectedEOF)
+		}
+	})
+	h.see("the file ends too early")
+	h.notSee("EOF")
+	h.notSee("connection")
+}
+
+func TestRejectedKeyIsExplainedInMatch(t *testing.T) {
+	h := newHarness(t, nil)
+	h.live.key = true
+	h.live.limited = true
+	h.m.newScreen = newMatchScreen
+	h.see("Team1")
+	h.press("enter")
+	h.see("Steam has no detailed data for this match")
+	h.live.status(steam.ErrBadKey)
+	h.live.status(nil)
+	h.see("Steam rejected your key.")
+	h.press("q", "enter") // still known for the next match
+	h.settle()
+	if h.m.match == nil {
+		h.press("enter")
+	}
+	h.see("Steam rejected your key.")
+
+	h = newHarness(t, nil)
+	h.live.limited = true
+	h.m.newScreen = newMatchScreen
+	h.see("Team1")
+	h.press("enter")
+	h.see("need a free Steam key")
 }

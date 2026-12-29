@@ -19,6 +19,7 @@ const (
 	tableRows  = 11 // column titles and ten heroes
 	totalRows  = 3  // team totals, or team headings when limited
 	detailRows = 6
+	detailMost = 9 // with mana and all the figures
 	minLogRows = 3
 	// Half blocks make 16 by 8 cells a square picture.
 	portraitW, portraitH = 16, 8
@@ -52,7 +53,7 @@ func (m Model) View() string {
 	var body, bar string
 	if ok {
 		events := m.play.events
-		bar = panels.Bar(m.play.start, m.play.end, m.play.pos, events, w)
+		bar = panels.Bar(m.play.start, m.play.end, m.play.pos, m.play.seen(), w)
 		body = m.body(snap, info, events, w, bodyH)
 	} else {
 		body = center(muted.Render(m.emptyText(info)), w, bodyH)
@@ -78,12 +79,20 @@ func (m Model) emptyText(info game.Info) string {
 	return "nothing was recorded for this match"
 }
 
+// limitedText says why there are no positions and stats.
+func (m Model) limitedText() string {
+	switch m.keyState {
+	case KeyRejected:
+		return "Steam rejected your key. Leave the match and press k to change it."
+	case KeySet:
+		return "Steam has no detailed data for this match; showing scores only."
+	}
+	return "Positions and stats need a free Steam key."
+}
+
 func (m Model) status() string {
 	s := m.play.status()
-	switch {
-	case m.notice != "":
-		s = ansi.Truncate(m.notice, max(16, m.width/2), "…")
-	case m.feedErr != "" && m.play.live():
+	if m.feedErr != "" && m.play.live() {
 		s = join(s, "(retrying)")
 	}
 	return s
@@ -91,7 +100,7 @@ func (m Model) status() string {
 
 func (m Model) body(s game.Snapshot, info game.Info, events []game.Event, w, h int) string {
 	if info.Limited {
-		note := ansi.Wrap("Positions and stats need a free Steam key.", w, "")
+		note := ansi.Wrap(m.limitedText(), w, "")
 		noteH := lipgloss.Height(note) + 1
 		return stack(fit(muted.Render(note), w, noteH), m.stats(s, info, events, w, h-noteH, true))
 	}
@@ -164,6 +173,11 @@ func (m Model) stats(s game.Snapshot, info game.Info, events []game.Event, w, h 
 	}), w, rows)}
 	left := h - rows
 	if hasDetail && left >= 3 {
+		free := left - detailH - 1
+		if withLog && !m.hideLog && free > minLogRows {
+			free -= minLogRows + 1
+		}
+		detailH = max(detailH, min(detailMost, detailH+free))
 		n := min(left, detailH+1)
 		detail := ""
 		if portrait != "" {
@@ -194,20 +208,31 @@ func playerAt(s game.Snapshot, slot int) (game.Player, bool) {
 	return game.Player{}, false
 }
 
-// hints lists as many keys as fit, always ending with help and back.
+// hints lists as many keys as fit, always ending with help, hide and back. A
+// notice takes the place of the others for a while.
 func (m Model) hints(w int) string {
+	show := func(h [2]string) string { return text.Render(h[0]) + " " + muted.Render(h[1]) }
+	hide := show([2]string{"b", "hide"})
+	tail := show([2]string{"?", "help"}) + "  " + hide + "  " + show([2]string{"q", "back"})
+	if m.notice != "" {
+		if lipgloss.Width(m.notice)+2+lipgloss.Width(tail) > w {
+			tail = hide
+		}
+		return text.Render(ansi.Truncate(m.notice, w-2-lipgloss.Width(tail), "…")) + "  " + tail
+	}
 	pause := "pause"
 	if !m.play.playing || m.play.atEnd() {
 		pause = "play"
 	}
 	hints := [][2]string{{"space", pause}, {"←→", "10s"}, {"[ ]", "kills"}, {"+-", "speed"}, {"s", "sort"},
 		{"↑↓", "select"}, {"r", "reverse"}, {"f", "faces"}, {"m", "map"}, {"t", "stats"}, {"l", "log"}}
+	if m.tl.Info().Limited { // the rest has nothing to work on
+		hints = [][2]string{hints[0], hints[1], hints[3], hints[5]}
+	}
 	if m.play.live() {
 		live := [2]string{"G", "live"}
 		hints = append(hints[:2:2], append([][2]string{live}, hints[2:]...)...)
 	}
-	show := func(h [2]string) string { return text.Render(h[0]) + " " + muted.Render(h[1]) }
-	tail := show([2]string{"?", "help"}) + "  " + show([2]string{"q", "back"})
 	line := ""
 	for _, h := range hints {
 		next := line + show(h) + "  "

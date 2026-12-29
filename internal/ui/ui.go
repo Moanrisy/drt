@@ -171,12 +171,16 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if m.match == nil || msg.id != m.matchID {
 			return nil
 		}
-		m.live.keyBad = m.live.keyBad || msg.badKey
+		var state tea.Cmd
+		if msg.badKey {
+			m.live.keyBad = true
+			state = m.toMatch(viewer.KeyRejected)
+		}
 		err := msg.err
 		if err != nil {
 			err = errors.New(explain(err))
 		}
-		return tea.Batch(m.toMatch(viewer.StatusMsg{Err: err}), msg.next)
+		return tea.Batch(state, m.toMatch(viewer.StatusMsg{Err: err}), msg.next)
 	case liveListMsg:
 		m.live.loaded(msg, m.deps.Now())
 		return nil
@@ -210,7 +214,10 @@ func (m *Model) start() tea.Cmd {
 	}
 	cmd := m.enterTab()
 	if o.Open != "" {
-		cmd = tea.Batch(cmd, m.openText(o.Open))
+		// As if it had been typed, so that enter tries again after an error.
+		focus := m.replays.focus()
+		m.replays.input.SetValue(o.Open)
+		cmd = tea.Batch(cmd, focus, m.openText(o.Open))
 	}
 	return cmd
 }
@@ -241,6 +248,8 @@ func (m *Model) key(k tea.KeyMsg) tea.Cmd {
 	case m.tab == tabReplays && m.replays.job != nil:
 		if name == "esc" {
 			m.replays.cancelJob()
+			m.replays.input.Reset()
+			m.replays.input.Blur()
 		}
 		return nil
 	case m.typing() != nil:

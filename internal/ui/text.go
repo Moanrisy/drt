@@ -2,10 +2,13 @@ package ui
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -15,6 +18,9 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/ronaudinho/drt/internal/client/opendota"
+	"github.com/ronaudinho/drt/internal/client/steam"
+	"github.com/ronaudinho/drt/internal/client/valve"
 	"github.com/ronaudinho/drt/internal/theme"
 )
 
@@ -141,17 +147,42 @@ func explain(err error) string {
 		dns     *net.DNSError
 		op      *net.OpError
 		timeout net.Error
+		request *url.Error
+		syntax  *json.SyntaxError
 	)
+	noRoute := errors.As(err, &dns) || errors.As(err, &op) && (op.Op == "dial" || op.Op == "proxyconnect") ||
+		// Steam's errors hide the cause, but one with an HTTP answer did get through.
+		errors.Is(err, steam.ErrNetwork) && !strings.Contains(err.Error(), "it answered")
+	cut := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || op != nil && !noRoute
 	switch {
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
 		return "the server took too long to answer"
-	case errors.As(err, &dns), errors.As(err, &op) && op.Op == "dial":
-		return "cannot reach the server, check your internet connection"
+	case noRoute:
+		return "no network connection, check your internet or proxy"
+	case errors.Is(err, valve.ErrDownloadReplay) && (cut || shortDownload.MatchString(err.Error())):
+		return "download was interrupted, press enter to try again"
+	case cut:
+		return "the connection was lost, try again"
+	case errors.Is(err, opendota.ErrFetchMatchDetail), errors.As(err, &syntax):
+		return "the stats server gave an unusable answer, try again later"
+	case errors.As(err, &request):
+		return "cannot reach the server, a proxy or login page may be in the way"
 	case errors.Is(err, fs.ErrPermission):
 		return "access to the file was denied"
 	}
 	return siteName.ReplaceAllString(clean(err.Error()), "the stats server")
 }
+
+// explainFile is explain for a file on disk, where an early end has nothing to
+// do with the network.
+func explainFile(err error) string {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return "the file ends too early"
+	}
+	return explain(err)
+}
+
+var shortDownload = regexp.MustCompile(`got \d+ of \d+ bytes`)
 
 // siteName finds the stats site by name or address. The screen should not say
 // what is being watched.

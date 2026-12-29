@@ -2,12 +2,15 @@
 package viewer
 
 import (
+	"math"
 	"strings"
 	"time"
 	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 
 	"github.com/ronaudinho/drt/internal/game"
 	"github.com/ronaudinho/drt/internal/ui/panels"
@@ -18,6 +21,15 @@ type BackMsg struct{}
 
 // StatusMsg reports the health of a live feed; nil Err means healthy.
 type StatusMsg struct{ Err error }
+
+// KeyStateMsg tells what became of the Steam key, to explain missing stats.
+type KeyStateMsg int
+
+const (
+	KeyNone KeyStateMsg = iota
+	KeySet
+	KeyRejected
+)
 
 // noticeExpired removes the notice with the same id.
 type noticeExpired struct{ id int64 }
@@ -48,8 +60,9 @@ type Model struct {
 	help     bool
 	dragging bool
 
+	keyState KeyStateMsg
 	feedErr  string // last error of an unhealthy feed
-	notice   string // short message shown in the status for a moment
+	notice   string // short message shown among the hints for a moment
 	noticeID int64
 }
 
@@ -91,6 +104,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case StatusMsg:
 		cmd = m.feedStatus(msg.Err)
+	case KeyStateMsg:
+		m.keyState = msg
 	case noticeExpired:
 		if msg.id == m.noticeID {
 			m.notice = ""
@@ -133,7 +148,14 @@ func (m *Model) key(k string) tea.Cmd {
 		m.help = false // any key closes the help
 		return nil
 	}
+	m.notice = "" // it was about an earlier key
 	p := &m.play
+	switch k {
+	case "s", "1", "2", "3", "4", "5", "6", "7", "r", "f", "m", "t", "l":
+		if m.tl.Info().Limited {
+			return m.say("needs positions and stats")
+		}
+	}
 	switch k {
 	case "q", "backspace":
 		return back
@@ -181,18 +203,59 @@ func (m *Model) key(k string) tea.Cmd {
 	case "down", "j":
 		m.moveSelection(1)
 	case "f":
+		if !m.faces && !m.facesFit() {
+			switch {
+			case lipgloss.ColorProfile() == termenv.Ascii:
+				return m.say("faces need a terminal with colours")
+			case m.screen == screenStats && m.selected < 0:
+				return m.say("select a hero to see the face")
+			}
+			return m.say("faces need a bigger window")
+		}
 		m.faces = !m.faces
 	case "m":
-		if m.tl.Info().Limited {
-			return m.say("no map without positions")
-		}
 		m.toggleScreen(screenMap)
 	case "t":
 		m.toggleScreen(screenStats)
 	case "l":
+		if !m.logFits() {
+			if m.screen == screenMap {
+				return m.say("no log beside the full map")
+			}
+			return m.say("the log needs a bigger window")
+		}
 		m.hideLog = !m.hideLog
 	}
 	return nil
+}
+
+// differs reports whether a change to the model would show in the body, drawn
+// with a state in which it surely has something to draw.
+func (m Model) differs(change func(*Model)) bool {
+	s, ok := m.tl.At(m.play.pos)
+	if !ok || len(s.Players) == 0 || m.tooSmall() {
+		return true // nothing to judge by
+	}
+	for i := range s.Players {
+		p := &s.Players[i]
+		p.Alive, p.HasPos = true, true
+		if p.HeroID == 0 {
+			p.HeroID = 1
+		}
+	}
+	events := []game.Event{{Time: math.Inf(-1), Kind: game.EventOther, Text: "x"}}
+	draw := func() string { return m.body(s, m.tl.Info(), events, m.width, m.height-chromeRows) }
+	before := draw()
+	change(&m)
+	return draw() != before
+}
+
+func (m Model) facesFit() bool {
+	return m.differs(func(m *Model) { m.faces = !m.faces })
+}
+
+func (m Model) logFits() bool {
+	return m.differs(func(m *Model) { m.hideLog = !m.hideLog })
 }
 
 func back() tea.Msg { return BackMsg{} }

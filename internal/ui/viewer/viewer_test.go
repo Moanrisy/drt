@@ -11,6 +11,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -61,6 +62,11 @@ func (r *rig) run(d time.Duration) {
 			r.send(tickMsg{r.m.play.tickID})
 		}
 	}
+}
+
+func (r *rig) footer() string {
+	lines := strings.Split(ansi.Strip(r.m.View()), "\n")
+	return lines[len(lines)-1]
 }
 
 func (r *rig) at(want float64) {
@@ -302,7 +308,8 @@ func TestKillJumps(t *testing.T) {
 		r.run(300 * time.Millisecond)
 	}
 	r.press("[")
-	assert.Equal(t, "no earlier kill", r.m.status())
+	assert.Contains(t, r.footer(), "no earlier kill")
+	assert.Equal(t, "playing 1x", r.m.status())
 
 	// Having watched the kill, [ shows it again.
 	r.press("]")
@@ -467,7 +474,7 @@ func TestLiveStallThenBigGap(t *testing.T) {
 	r := newRig(t, tl)
 	r.run(2 * time.Minute)
 	r.at(6)
-	assert.Contains(t, r.m.status(), "no change for 2:00")
+	assert.Contains(t, r.m.status(), "LIVE, updated 2m ago")
 	tl.Append(snap(600))
 	r.run(time.Second)
 	assert.Greater(t, r.m.play.pos, 570.0, "too far behind to ease")
@@ -511,12 +518,13 @@ func TestEventsAreFetchedSparingly(t *testing.T) {
 func TestFeedErrorShowsBriefly(t *testing.T) {
 	r := newRig(t, liveTimeline(0, 3))
 	r.send(StatusMsg{errors.New("feed\x1b[31m down\nnow")})
-	assert.Equal(t, "feed down now", r.m.status())
+	assert.Contains(t, r.footer(), "feed down now")
 	id := r.m.noticeID
 	r.send(StatusMsg{errors.New("feed\x1b[31m down\nnow")})
 	r.send(noticeExpired{id - 1})
-	assert.Equal(t, "feed down now", r.m.status())
+	assert.Contains(t, r.footer(), "feed down now")
 	r.send(noticeExpired{id})
+	assert.NotContains(t, r.footer(), "feed")
 	assert.Equal(t, "LIVE (retrying)", r.m.status())
 	assert.NotContains(t, r.m.View(), "waiting", "keeps the last state")
 	r.send(StatusMsg{})
@@ -630,4 +638,120 @@ func TestLimitedSelectionFollowsRows(t *testing.T) {
 
 func TestCleanLine(t *testing.T) {
 	assert.Equal(t, "ab c", cleanLine("a\u202eb\x9b31m\n\x1b]0;x\x07 c"))
+}
+
+func limitedRig(t *testing.T) (*rig, *game.Timeline) {
+	tl := liveTimeline(0, 30)
+	tl.SetInfo(game.Info{Live: true, Limited: true})
+	return newRig(t, tl), tl
+}
+
+func TestLimitedSaysWhy(t *testing.T) {
+	r, _ := limitedRig(t)
+	for state, want := range map[KeyStateMsg]string{
+		KeyNone:     "Positions and stats need a free Steam key.",
+		KeyRejected: "Steam rejected your key. Leave the match and press k to change it.",
+		KeySet:      "Steam has no detailed data for this match; showing scores only.",
+	} {
+		r.send(state)
+		r.send(StatusMsg{}) // a good update from the other source changes nothing
+		assert.Contains(t, r.m.View(), want)
+	}
+}
+
+func TestHints(t *testing.T) {
+	limited, _ := limitedRig(t)
+	for w := minWidth; w <= 200; w++ {
+		for _, r := range []*rig{newRig(t, game.Demo()), newRig(t, liveTimeline(0, 3)), limited} {
+			line := ansi.Strip(r.m.hints(w))
+			assert.Contains(t, line, "b hide")
+			assert.LessOrEqual(t, lipgloss.Width(line), w)
+		}
+	}
+	line := ansi.Strip(limited.m.hints(200))
+	for _, no := range []string{"kills", "sort", "reverse", "faces", "map", "stats", "log"} {
+		assert.NotContains(t, line, no)
+	}
+	assert.Contains(t, line, "select")
+	limited.press("3")
+	assert.Equal(t, panels.NetWorth, limited.m.sort)
+	assert.Contains(t, limited.footer(), "needs positions and stats")
+}
+
+func TestLimitedShowsAgeOfData(t *testing.T) {
+	r, tl := limitedRig(t)
+	r.run(15 * time.Second)
+	assert.Equal(t, "LIVE", r.m.status())
+	r.run(10 * time.Second)
+	assert.Equal(t, "LIVE, updated 25s ago", r.m.status())
+	assert.NotZero(t, r.m.play.tickID, "the age must keep counting")
+	r.run(50 * time.Second)
+	assert.Equal(t, "LIVE, updated 1m ago", r.m.status())
+	tl.Append(snap(90))
+	r.run(frame)
+	assert.Equal(t, "LIVE", r.m.status())
+}
+
+func TestDetailUsesFreeRows(t *testing.T) {
+	r := newRig(t, game.Demo())
+	r.press("down")
+	assert.Contains(t, ansi.Strip(r.m.View()), "MP ")
+	s, _ := r.m.tl.At(0)
+	ev := []game.Event{{Time: -1, Kind: game.EventOther, Text: "marker"}}
+	r.m.play.pos = 0
+	for h := 12; h < 45; h++ {
+		out := r.m.stats(s, r.m.tl.Info(), ev, 56, h, true)
+		require.Equal(t, h, lipgloss.Height(out))
+		if h >= 25 {
+			assert.Contains(t, out, "marker", "h=%d: the log keeps its place", h)
+		}
+	}
+}
+
+func TestKeysThatCannotWorkSaySo(t *testing.T) {
+	r := newRig(t, game.Demo())
+	r.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	r.press("f")
+	assert.Contains(t, r.footer(), "faces need a bigger window")
+	assert.False(t, r.m.faces)
+	r.press("l", "l")
+	if r.m.hideLog {
+		t.Error("two presses must bring the log back")
+	}
+	r.send(tea.WindowSizeMsg{Width: 45, Height: 13})
+	r.press("l")
+	assert.Contains(t, r.footer(), "log needs a bigger window")
+	assert.Contains(t, r.footer(), "b hide")
+	assert.False(t, r.m.hideLog)
+
+	r.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	r.press("f", "l") // works even before anything was logged
+	assert.True(t, r.m.faces)
+	assert.True(t, r.m.hideLog)
+	assert.Empty(t, r.m.notice)
+}
+
+func TestNextKeyClearsNotice(t *testing.T) {
+	r := newRig(t, game.Demo())
+	r.press("[")
+	assert.Contains(t, r.m.status(), "playing 1x")
+	assert.Contains(t, r.footer(), "no earlier kill")
+	r.press("down")
+	assert.NotContains(t, r.footer(), "kill ")
+	assert.Equal(t, "playing 1x", r.m.status())
+}
+
+func TestBarHidesWhatIsAhead(t *testing.T) {
+	r := newRig(t, game.Demo())
+	bar := func() string { return ansi.Strip(strings.Split(r.m.View(), "\n")[r.m.barRow()]) }
+	assert.NotContains(t, bar(), "┴")
+	assert.NotContains(t, bar(), "■")
+	assert.Contains(t, bar(), "30:00")
+	r.press("]")
+	r.at(55) // jumping still knows all kills
+	assert.NotContains(t, bar(), "┴")
+	r.press("shift+right", "home")
+	assert.Equal(t, 1, strings.Count(bar(), "┴"), "what was seen stays: %s", bar())
+	r.press("end", "home")
+	assert.Contains(t, bar(), "■")
 }

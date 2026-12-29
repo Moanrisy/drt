@@ -68,6 +68,15 @@ func (r *replaysTab) stop() {
 	}
 }
 
+// focus starts typing. Text left from earlier goes, or a new ID would be added
+// to it, but not when the field already has the focus.
+func (r *replaysTab) focus() tea.Cmd {
+	if !r.input.Focused() {
+		r.input.Reset()
+	}
+	return r.input.Focus()
+}
+
 // typing returns the text field that takes keys now, or nil.
 func (m *Model) typing() *textinput.Model {
 	switch {
@@ -259,7 +268,7 @@ func (m *Model) replaysKey(k tea.KeyMsg) tea.Cmd {
 	switch k.String() {
 	case "up":
 		if !r.move(-1) {
-			return r.input.Focus()
+			return r.focus()
 		}
 	case "k": // stops at the top: in the field, the next k would be typed
 		r.move(-1)
@@ -278,13 +287,12 @@ func (m *Model) replaysKey(k tea.KeyMsg) tea.Cmd {
 	case "enter":
 		return m.openSelected()
 	case "/":
-		return r.input.Focus()
+		return r.focus()
 	default:
 		// Pasting, or typing a match ID or quoted path, needs no "/" first.
 		if k.Type == tea.KeyRunes && !k.Alt && len(k.Runes) > 0 &&
 			(k.Paste || strings.ContainsRune(`0123456789"`, k.Runes[0])) {
-			r.input.Reset()
-			return tea.Batch(r.input.Focus(), m.inputKey(k))
+			return tea.Batch(r.focus(), m.inputKey(k))
 		}
 	}
 	return nil
@@ -308,7 +316,7 @@ func (m *Model) inputKey(k tea.KeyMsg) tea.Cmd {
 func (m *Model) replaysClick(y int) tea.Cmd {
 	r := &m.replays
 	if y == 0 {
-		return r.input.Focus()
+		return r.focus()
 	}
 	ls := r.lines()
 	top := len(r.top(m.w, m.bodyHeight()))
