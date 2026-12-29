@@ -1,6 +1,7 @@
 package mapview
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -38,6 +39,20 @@ func TestEveryLivingHeroGetsAPicture(t *testing.T) {
 	}
 	if strings.Contains(Render(s, Options{Width: 40, Height: 20, Selected: -1}), "\x1bP") {
 		t.Error("pictures with faces off")
+	}
+}
+
+func TestPicturesOfAnyCellSize(t *testing.T) {
+	withPictures(t)
+	oldX, oldY := pixelsX, pixelsY
+	t.Cleanup(func() { SetCellSize(oldX, oldY); pictureCache.Clear() })
+	for _, d := range [][2]int{{4, 8}, {7, 15}, {9, 18}, {17, 36}, {40, 80}} {
+		SetCellSize(d[0], d[1])
+		pictureCache.Clear()
+		art := Picture(game.Player{HeroID: 1}, 4, 2, true)
+		if want := fmt.Sprintf("\"1;1;%d;%d#", 4*d[0], 2*d[1]); !strings.Contains(art[1], want) {
+			t.Errorf("cell %v: no %s", d, want)
+		}
 	}
 }
 

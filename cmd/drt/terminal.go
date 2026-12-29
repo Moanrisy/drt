@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -10,15 +12,31 @@ import (
 	"github.com/ronaudinho/drt/internal/ui/mapview"
 )
 
-// query asks for the background colour and then for the terminal's features.
-// Every terminal answers the second, so its answer also ends the first.
-const query = "\x1b]11;?\x1b\\\x1b[c"
+// query asks for the background colour, the size of a cell in pixels, and the
+// terminal's features. Every terminal answers the last one, which shows that
+// no more answers will come.
+const query = "\x1b]11;?\x1b\\\x1b[16t\x1b[c"
+
+// answered reports whether the answer to the last question has arrived.
+func answered(s string) bool {
+	_, rest, ok := strings.Cut(s, "\x1b[?")
+	return ok && strings.Contains(rest, "c")
+}
 
 // adaptToTerminal picks colours and hero icons that suit the terminal.
 func adaptToTerminal() {
 	pictures, colours := os.Getenv("DRT_PICTURES"), os.Getenv("DRT_THEME")
 	answer := askTerminal()
-	mapview.EnablePictures(pictures == "1" || pictures != "0" && hasSixel(answer))
+	w, h, known := cellSize(answer)
+	if runtime.GOOS == "windows" || os.Getenv("WT_SESSION") != "" { // also from WSL
+		// Windows Terminal scales sixels as if cells always had this size.
+		w, h, known = 10, 20, true
+	}
+	if known {
+		mapview.SetCellSize(w, h)
+	}
+	// Without the size of a cell, images would not line up with the map.
+	mapview.EnablePictures(pictures == "1" || pictures != "0" && known && hasSixel(answer))
 	if colours == "light" || colours != "dark" && lightBackground(answer) {
 		theme.UseLight()
 	}
@@ -38,6 +56,18 @@ func (w frameWriter) Write(p []byte) (int, error) {
 
 // WriteString is needed because the embedded one would bypass Write.
 func (w frameWriter) WriteString(s string) (int, error) { return w.Write([]byte(s)) }
+
+// cellSize reads an answer such as "\x1b[6;20;10t", height first.
+func cellSize(answer string) (w, h int, ok bool) {
+	_, rest, found := strings.Cut(answer, "\x1b[6;")
+	if !found {
+		return 0, 0, false
+	}
+	if n, err := fmt.Sscanf(rest, "%d;%dt", &h, &w); err != nil || n != 2 {
+		return 0, 0, false
+	}
+	return w, h, w >= 4 && h >= 8 && w <= 100 && h <= 200
+}
 
 // lightBackground reads an answer such as "\x1b]11;rgb:ffff/ffff/ffff\x1b\\".
 func lightBackground(answer string) bool {

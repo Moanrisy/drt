@@ -37,7 +37,7 @@ func askTerminal() string {
 			break
 		}
 		answer.Write(buf[:n])
-		if s := answer.String(); strings.Contains(s, "\x1b[?") && strings.HasSuffix(s, "c") {
+		if answered(answer.String()) {
 			break
 		}
 	}

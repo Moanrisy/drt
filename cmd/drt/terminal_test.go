@@ -17,6 +17,30 @@ func TestLightBackground(t *testing.T) {
 	}
 }
 
+func TestCellSize(t *testing.T) {
+	for answer, want := range map[string][2]int{
+		"\x1b]11;rgb:0/0/0\x07\x1b[6;18;9t\x1b[?62;4c": {9, 18},
+		"\x1b[6;36;17t": {17, 36},
+		"\x1b[6;0;0t":   {},
+		"\x1b[6;18":     {},
+		"\x1b[?62;4c":   {},
+	} {
+		w, h, ok := cellSize(answer)
+		if ok != (want != [2]int{}) || ok && (w != want[0] || h != want[1]) {
+			t.Errorf("cellSize(%q) = %d, %d, %v", answer, w, h, ok)
+		}
+	}
+}
+
+func TestAnswered(t *testing.T) {
+	if answered("\x1b]11;rgb:cccc/cccc/cccc") || answered("\x1b[?62;4") {
+		t.Error("stopped too early")
+	}
+	if !answered("\x1b]11;rgb:c/c/c\x07\x1b[?62;4cj") {
+		t.Error("a key typed meanwhile must not hide the end")
+	}
+}
+
 func TestHasSixel(t *testing.T) {
 	for answer, want := range map[string]bool{
 		"\x1b[?61;4;6;7;14;21;22;23;24;28;32;42c": true,

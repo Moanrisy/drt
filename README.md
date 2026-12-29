@@ -10,9 +10,17 @@ Needs Go 1.26 or newer.
 go build -o build/drt.exe ./cmd/drt
 ```
 
+For Linux, from any system (use `arm64` for ARM machines):
+
+```
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o build/drt-linux-amd64 ./cmd/drt
+```
+
+In PowerShell, set the three variables first, such as `$env:GOOS = "linux"`.
+
 Use a terminal with 24-bit colour, such as Windows Terminal. 120x40 or larger is comfortable; 80x24 works.
 
-With Windows Terminal 1.22 or newer the hero icons are real images; elsewhere they are drawn with
+With Windows Terminal 1.22 or newer, or another terminal with sixel graphics, the hero icons are real images; elsewhere they are drawn with
 coloured blocks. Colours follow the terminal's light or dark background. To override what was
 detected, set `DRT_PICTURES` to `1` or `0` and `DRT_THEME` to `light` or `dark`.
 

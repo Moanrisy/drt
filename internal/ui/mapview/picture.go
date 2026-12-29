@@ -15,10 +15,13 @@ import (
 	"github.com/ronaudinho/drt/internal/theme"
 )
 
-// Terminals with sixel graphics show the real minimap icons. Windows Terminal
-// scales sixels as if a cell were always 10x20 pixels, whatever the font.
-const pixelsX, pixelsY = 10, 20
+// The size of a cell in pixels, which images must match to line up.
+var pixelsX, pixelsY = 10, 20
 
+// SetCellSize must be called before the first drawing.
+func SetCellSize(w, h int) { pixelsX, pixelsY = w, h }
+
+// Terminals with sixel graphics show the real minimap icons.
 var pictures atomic.Bool
 
 // EnablePictures switches faces from colour blocks to real images. Call it
@@ -110,7 +113,8 @@ func Settle(screen string) string {
 func paint(im *image.NRGBA, r image.Rectangle, w, h int, bg, player lipgloss.Color, selected bool) []pixel {
 	back, _ := parseColor(bg)
 	bar, _ := parseColor(player)
-	const barH, frame = 4, 3
+	// In proportion to the cell: 4 and 3 pixels at the usual 20 high.
+	barH, frame := max(2, pixelsY/5), max(2, pixelsY*3/20)
 	out := make([]pixel, w*h)
 	scale := math.Min(float64(w-2)/float64(r.Dx()), float64(h-barH-2)/float64(r.Dy()))
 	left := (float64(w) - float64(r.Dx())*scale) / 2
