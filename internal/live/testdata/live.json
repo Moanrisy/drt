@@ -1,0 +1,689 @@
+[
+ {
+  "activate_time": 1798547289,
+  "deactivate_time": 1798549741,
+  "server_steam_id": "90300735455659025",
+  "lobby_id": "30166405682774566",
+  "league_id": 0,
+  "lobby_type": 7,
+  "game_time": 2056,
+  "delay": 120,
+  "spectators": 20,
+  "game_mode": 22,
+  "average_mmr": 8151,
+  "match_id": "9177711359",
+  "series_id": 0,
+  "team_name_radiant": "",
+  "team_name_dire": "",
+  "team_logo_radiant": "0",
+  "team_logo_dire": "0",
+  "team_id_radiant": 0,
+  "team_id_dire": 0,
+  "sort_score": 8671,
+  "last_update_time": 1798549600,
+  "radiant_lead": -25442,
+  "radiant_score": 26,
+  "dire_score": 38,
+  "players": [],
+  "building_state": 9570084,
+  "weekend_tourney_tournament_id": 0,
+  "weekend_tourney_division": 0,
+  "weekend_tourney_skill_level": 0,
+  "weekend_tourney_bracket_round": 0,
+  "custom_game_difficulty": 0,
+  "is_player_draft": false,
+  "is_watch_eligible": true
+ },
+ {
+  "activate_time": 1798548083,
+  "deactivate_time": 0,
+  "server_steam_id": "90300722191777823",
+  "lobby_id": "30166405706975320",
+  "league_id": 0,
+  "lobby_type": 7,
+  "game_time": 1443,
+  "delay": 120,
+  "spectators": 85,
+  "game_mode": 22,
+  "average_mmr": 8248,
+  "match_id": "9177741403",
+  "series_id": 0,
+  "team_name_radiant": "",
+  "team_name_dire": "",
+  "team_logo_radiant": "0",
+  "team_logo_dire": "0",
+  "team_id_radiant": 0,
+  "team_id_dire": 0,
+  "sort_score": 8833,
+  "last_update_time": 1798549600,
+  "radiant_lead": 6283,
+  "radiant_score": 20,
+  "dire_score": 16,
+  "players": [
+   {
+    "account_id": 1001,
+    "hero_id": 50,
+    "team_slot": 1,
+    "team": 0
+   },
+   {
+    "account_id": 1002,
+    "hero_id": 19,
+    "team_slot": 2,
+    "team": 0
+   },
+   {
+    "account_id": 1003,
+    "hero_id": 21,
+    "team_slot": 3,
+    "team": 0
+   },
+   {
+    "account_id": 1004,
+    "hero_id": 99,
+    "team_slot": 4,
+    "team": 0
+   },
+   {
+    "account_id": 1005,
+    "hero_id": 39,
+    "team_slot": 5,
+    "team": 0
+   },
+   {
+    "account_id": 1006,
+    "hero_id": 30,
+    "team_slot": 1,
+    "team": 1
+   },
+   {
+    "account_id": 1007,
+    "hero_id": 101,
+    "team_slot": 2,
+    "team": 1
+   },
+   {
+    "account_id": 1008,
+    "hero_id": 16,
+    "team_slot": 3,
+    "team": 1
+   },
+   {
+    "account_id": 1009,
+    "hero_id": 77,
+    "team_slot": 4,
+    "team": 1
+   },
+   {
+    "account_id": 1010,
+    "hero_id": 41,
+    "team_slot": 5,
+    "team": 1
+   }
+  ],
+  "building_state": 14352458,
+  "weekend_tourney_tournament_id": 0,
+  "weekend_tourney_division": 0,
+  "weekend_tourney_skill_level": 0,
+  "weekend_tourney_bracket_round": 0,
+  "custom_game_difficulty": 0,
+  "is_player_draft": false,
+  "is_watch_eligible": true
+ },
+ {
+  "activate_time": 1798548837,
+  "deactivate_time": 0,
+  "server_steam_id": "90300734919810064",
+  "lobby_id": "30166405730809238",
+  "league_id": 0,
+  "lobby_type": 7,
+  "game_time": 697,
+  "delay": 120,
+  "spectators": 37,
+  "game_mode": 22,
+  "average_mmr": 8238,
+  "match_id": "9177768417",
+  "series_id": 0,
+  "team_name_radiant": "",
+  "team_name_dire": "",
+  "team_logo_radiant": "0",
+  "team_logo_dire": "0",
+  "team_id_radiant": 0,
+  "team_id_dire": 0,
+  "sort_score": 8775,
+  "last_update_time": 1798549600,
+  "radiant_lead": 5949,
+  "radiant_score": 10,
+  "dire_score": 6,
+  "players": [
+   {
+    "account_id": 1011,
+    "hero_id": 90,
+    "team_slot": 1,
+    "team": 0
+   },
+   {
+    "account_id": 1012,
+    "hero_id": 105,
+    "team_slot": 2,
+    "team": 0
+   },
+   {
+    "account_id": 1013,
+    "hero_id": 19,
+    "team_slot": 3,
+    "team": 0
+   },
+   {
+    "account_id": 1014,
+    "hero_id": 77,
+    "team_slot": 4,
+    "team": 0
+   },
+   {
+    "account_id": 1015,
+    "hero_id": 150,
+    "team_slot": 5,
+    "team": 0
+   },
+   {
+    "account_id": 1016,
+    "hero_id": 65,
+    "team_slot": 1,
+    "team": 1,
+    "name": "Player 16",
+    "team_id": 9886289,
+    "team_name": "Cloud Rising",
+    "team_tag": ""
+   },
+   {
+    "account_id": 1017,
+    "hero_id": 131,
+    "team_slot": 2,
+    "team": 1
+   },
+   {
+    "account_id": 1018,
+    "hero_id": 63,
+    "team_slot": 3,
+    "team": 1
+   },
+   {
+    "account_id": 1019,
+    "hero_id": 47,
+    "team_slot": 4,
+    "team": 1
+   },
+   {
+    "account_id": 1020,
+    "hero_id": 16,
+    "team_slot": 5,
+    "team": 1,
+    "name": "Player 20",
+    "team_id": 0,
+    "team_name": null,
+    "team_tag": null
+   }
+  ],
+  "building_state": 9568329,
+  "weekend_tourney_tournament_id": 0,
+  "weekend_tourney_division": 0,
+  "weekend_tourney_skill_level": 0,
+  "weekend_tourney_bracket_round": 0,
+  "custom_game_difficulty": 0,
+  "is_player_draft": false,
+  "is_watch_eligible": true
+ },
+ {
+  "activate_time": 1798549236,
+  "deactivate_time": 0,
+  "server_steam_id": "90300726082717715",
+  "lobby_id": "30166405742232921",
+  "league_id": 0,
+  "lobby_type": 7,
+  "game_time": 310,
+  "delay": 120,
+  "spectators": 23,
+  "game_mode": 22,
+  "average_mmr": 8254,
+  "match_id": "9177783391",
+  "series_id": 0,
+  "team_name_radiant": "",
+  "team_name_dire": "",
+  "team_logo_radiant": "0",
+  "team_logo_dire": "0",
+  "team_id_radiant": 0,
+  "team_id_dire": 0,
+  "sort_score": 8777,
+  "last_update_time": 1798549600,
+  "radiant_lead": -810,
+  "radiant_score": 3,
+  "dire_score": 5,
+  "players": [
+   {
+    "account_id": 1021,
+    "hero_id": 99,
+    "team_slot": 1,
+    "team": 0
+   },
+   {
+    "account_id": 1022,
+    "hero_id": 137,
+    "team_slot": 2,
+    "team": 0
+   },
+   {
+    "account_id": 1023,
+    "hero_id": 58,
+    "team_slot": 3,
+    "team": 0
+   },
+   {
+    "account_id": 1024,
+    "hero_id": 63,
+    "team_slot": 4,
+    "team": 0
+   },
+   {
+    "account_id": 1025,
+    "hero_id": 126,
+    "team_slot": 5,
+    "team": 0
+   },
+   {
+    "account_id": 1026,
+    "hero_id": 86,
+    "team_slot": 1,
+    "team": 1
+   },
+   {
+    "account_id": 1027,
+    "hero_id": 50,
+    "team_slot": 2,
+    "team": 1
+   },
+   {
+    "account_id": 1028,
+    "hero_id": 38,
+    "team_slot": 3,
+    "team": 1
+   },
+   {
+    "account_id": 1029,
+    "hero_id": 57,
+    "team_slot": 4,
+    "team": 1
+   },
+   {
+    "account_id": 1030,
+    "hero_id": 93,
+    "team_slot": 5,
+    "team": 1
+   }
+  ],
+  "building_state": 4784209,
+  "weekend_tourney_tournament_id": 0,
+  "weekend_tourney_division": 0,
+  "weekend_tourney_skill_level": 0,
+  "weekend_tourney_bracket_round": 0,
+  "custom_game_difficulty": 0,
+  "is_player_draft": false,
+  "is_watch_eligible": true
+ },
+ {
+  "activate_time": 1798546602,
+  "deactivate_time": 1798550442,
+  "server_steam_id": "90300729123663892",
+  "lobby_id": "30166405565658681",
+  "league_id": 19635,
+  "lobby_type": 1,
+  "game_time": 2004,
+  "delay": 900,
+  "spectators": 305,
+  "game_mode": 2,
+  "average_mmr": 0,
+  "match_id": "9177648978",
+  "series_id": 1183291,
+  "team_name_radiant": "Legends Gaming",
+  "team_name_dire": "Zero Tenacity",
+  "team_logo_radiant": "11307531336249451418",
+  "team_logo_dire": "23174701605135839",
+  "team_id_radiant": 10371179,
+  "team_id_dire": 9600141,
+  "sort_score": 13305,
+  "last_update_time": 1798549500,
+  "radiant_lead": 25508,
+  "radiant_score": 32,
+  "dire_score": 17,
+  "players": [
+   {
+    "account_id": 1031,
+    "hero_id": 16,
+    "team_slot": 2,
+    "team": 0,
+    "name": "Player 31",
+    "team_id": 8588969,
+    "team_name": "HYDRA",
+    "team_tag": "HYDRA"
+   },
+   {
+    "account_id": 1032,
+    "hero_id": 13,
+    "team_slot": 5,
+    "team": 1
+   },
+   {
+    "account_id": 1033,
+    "hero_id": 37,
+    "team_slot": 3,
+    "team": 1,
+    "name": "Player 33",
+    "team_id": 55,
+    "team_name": "_PowerRangers",
+    "team_tag": "PR"
+   },
+   {
+    "account_id": 1034,
+    "hero_id": 99,
+    "team_slot": 1,
+    "team": 0,
+    "name": "Player 34",
+    "team_id": 9872558,
+    "team_name": "VP.Prodigy",
+    "team_tag": "VPP"
+   },
+   {
+    "account_id": 1035,
+    "hero_id": 105,
+    "team_slot": 4,
+    "team": 1,
+    "name": "Player 35",
+    "team_id": 0,
+    "team_name": "VP.Prodigy",
+    "team_tag": "VPP"
+   },
+   {
+    "account_id": 1036,
+    "hero_id": 155,
+    "team_slot": 2,
+    "team": 1,
+    "name": "Player 36",
+    "team_id": 0,
+    "team_name": "Inner Circle x Insanity",
+    "team_tag": "ICxI"
+   },
+   {
+    "account_id": 1037,
+    "hero_id": 41,
+    "team_slot": 3,
+    "team": 0,
+    "name": "Player 37",
+    "team_id": 0,
+    "team_name": "Nemiga Gaming",
+    "team_tag": "Nemiga"
+   },
+   {
+    "account_id": 1038,
+    "hero_id": 145,
+    "team_slot": 1,
+    "team": 1,
+    "name": "Player 38",
+    "team_id": 8376696,
+    "team_name": "One Move",
+    "team_tag": "Move"
+   },
+   {
+    "account_id": 1039,
+    "hero_id": 31,
+    "team_slot": 5,
+    "team": 0,
+    "name": "Player 39",
+    "team_id": 10225542,
+    "team_name": "DYNASTY",
+    "team_tag": "DNSTY"
+   },
+   {
+    "account_id": 1040,
+    "hero_id": 21,
+    "team_slot": 4,
+    "team": 0,
+    "name": "Player 40",
+    "team_id": 0,
+    "team_name": "Dandelions",
+    "team_tag": "DL"
+   }
+  ],
+  "building_state": 16449682,
+  "weekend_tourney_tournament_id": 0,
+  "weekend_tourney_division": 0,
+  "weekend_tourney_skill_level": 0,
+  "weekend_tourney_bracket_round": 0,
+  "custom_game_difficulty": 0,
+  "is_player_draft": false,
+  "is_watch_eligible": true
+ },
+ {
+  "activate_time": 1798549684,
+  "deactivate_time": 0,
+  "server_steam_id": "90300741425167363",
+  "lobby_id": "30166405761976419",
+  "league_id": 0,
+  "lobby_type": 12,
+  "game_time": -89,
+  "delay": 10,
+  "spectators": 0,
+  "game_mode": 19,
+  "average_mmr": 6847,
+  "match_id": "9177806452",
+  "series_id": 0,
+  "team_name_radiant": "",
+  "team_name_dire": "",
+  "team_logo_radiant": "0",
+  "team_logo_dire": "0",
+  "team_id_radiant": 0,
+  "team_id_dire": 0,
+  "sort_score": 7627,
+  "last_update_time": 1798549800,
+  "radiant_lead": 0,
+  "radiant_score": 0,
+  "dire_score": 0,
+  "players": [
+   {
+    "account_id": 1041,
+    "hero_id": 0,
+    "team_slot": 1,
+    "team": 0
+   },
+   {
+    "account_id": 1042,
+    "hero_id": 0,
+    "team_slot": 2,
+    "team": 0
+   },
+   {
+    "account_id": 1043,
+    "hero_id": 0,
+    "team_slot": 3,
+    "team": 0
+   },
+   {
+    "account_id": 1044,
+    "hero_id": 0,
+    "team_slot": 4,
+    "team": 0
+   }
+  ],
+  "building_state": 19138340,
+  "weekend_tourney_tournament_id": 0,
+  "weekend_tourney_division": 0,
+  "weekend_tourney_skill_level": 0,
+  "weekend_tourney_bracket_round": 0,
+  "custom_game_difficulty": 3,
+  "is_player_draft": false,
+  "is_watch_eligible": true
+ },
+ {
+  "activate_time": 1798546546,
+  "deactivate_time": 0,
+  "server_steam_id": "90300738344784920",
+  "lobby_id": "30166405660461090",
+  "league_id": 0,
+  "lobby_type": 7,
+  "game_time": 1533,
+  "delay": 120,
+  "spectators": 18,
+  "game_mode": 22,
+  "average_mmr": 8188,
+  "match_id": "9177685358",
+  "series_id": 0,
+  "team_name_radiant": "",
+  "team_name_dire": "",
+  "team_logo_radiant": "0",
+  "team_logo_dire": "0",
+  "team_id_radiant": 0,
+  "team_id_dire": 0,
+  "sort_score": 8706,
+  "last_update_time": 1798548200,
+  "radiant_lead": -19246,
+  "radiant_score": 14,
+  "dire_score": 28,
+  "players": [
+   {
+    "account_id": 1045,
+    "hero_id": 60,
+    "team_slot": 1,
+    "team": 0
+   },
+   {
+    "account_id": 1046,
+    "hero_id": 119,
+    "team_slot": 2,
+    "team": 0
+   },
+   {
+    "account_id": 1047,
+    "hero_id": 79,
+    "team_slot": 3,
+    "team": 0
+   },
+   {
+    "account_id": 1048,
+    "hero_id": 137,
+    "team_slot": 4,
+    "team": 0
+   },
+   {
+    "account_id": 1049,
+    "hero_id": 56,
+    "team_slot": 5,
+    "team": 0
+   },
+   {
+    "account_id": 1050,
+    "hero_id": 7,
+    "team_slot": 1,
+    "team": 1
+   },
+   {
+    "account_id": 1051,
+    "hero_id": 50,
+    "team_slot": 2,
+    "team": 1
+   },
+   {
+    "account_id": 1052,
+    "hero_id": 18,
+    "team_slot": 3,
+    "team": 1,
+    "name": "Player 52",
+    "team_id": 9886289,
+    "team_name": "Cloud Rising",
+    "team_tag": ""
+   },
+   {
+    "account_id": 1053,
+    "hero_id": 88,
+    "team_slot": 4,
+    "team": 1
+   },
+   {
+    "account_id": 1054,
+    "hero_id": 38,
+    "team_slot": 5,
+    "team": 1,
+    "name": "Player 54",
+    "team_id": 0,
+    "team_name": "OG",
+    "team_tag": "OG"
+   }
+  ],
+  "building_state": 9568548,
+  "weekend_tourney_tournament_id": 0,
+  "weekend_tourney_division": 0,
+  "weekend_tourney_skill_level": 0,
+  "weekend_tourney_bracket_round": 0,
+  "custom_game_difficulty": 0,
+  "is_player_draft": false,
+  "is_watch_eligible": true
+ },
+ {
+  "activate_time": 1798547816,
+  "deactivate_time": 0,
+  "server_steam_id": "90300739684081664",
+  "lobby_id": "30166405702744052",
+  "league_id": 0,
+  "lobby_type": 12,
+  "game_time": 1535,
+  "delay": 10,
+  "spectators": 1,
+  "game_mode": 19,
+  "average_mmr": 6380,
+  "match_id": "9177735472",
+  "series_id": 0,
+  "team_name_radiant": "",
+  "team_name_dire": "",
+  "team_logo_radiant": "0",
+  "team_logo_dire": "0",
+  "team_id_radiant": 0,
+  "team_id_dire": 0,
+  "sort_score": 7721,
+  "last_update_time": 1798549400,
+  "radiant_lead": 78659,
+  "radiant_score": 0,
+  "dire_score": 15,
+  "players": [
+   {
+    "account_id": 1055,
+    "hero_id": 23,
+    "team_slot": 1,
+    "team": 0
+   },
+   {
+    "account_id": 1056,
+    "hero_id": 145,
+    "team_slot": 2,
+    "team": 0
+   },
+   {
+    "account_id": 1057,
+    "hero_id": 128,
+    "team_slot": 3,
+    "team": 0
+   },
+   {
+    "account_id": 1058,
+    "hero_id": 104,
+    "team_slot": 4,
+    "team": 0
+   }
+  ],
+  "building_state": 19138340,
+  "weekend_tourney_tournament_id": 0,
+  "weekend_tourney_division": 0,
+  "weekend_tourney_skill_level": 0,
+  "weekend_tourney_bracket_round": 0,
+  "custom_game_difficulty": 17,
+  "is_player_draft": false,
+  "is_watch_eligible": true
+ }
+]
