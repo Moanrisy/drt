@@ -373,14 +373,13 @@ func (c *collector) snapshot(now float64) game.Snapshot {
 		}
 		p := c.player(i, now)
 		if p.Team == game.Radiant {
-			s.GoldLead += p.NetWorth
 			s.RadiantScore += p.Kills
 		} else {
-			s.GoldLead -= p.NetWorth
 			s.DireScore += p.Kills
 		}
 		s.Players = append(s.Players, p)
 	}
+	s.GoldLead = goldLead(s.Players)
 	// The team's own count also has kills no player is credited with.
 	if e := c.teams[game.Radiant]; e != nil {
 		s.RadiantScore = max(s.RadiantScore, num(e, "m_iHeroKills"))
@@ -389,6 +388,23 @@ func (c *collector) snapshot(now float64) game.Snapshot {
 		s.DireScore = max(s.DireScore, num(e, "m_iHeroKills"))
 	}
 	return s
+}
+
+// goldLead is Radiant's net worth minus Dire's. It is 0 while any player's
+// is missing, as in the first moments of a match, when it would be nonsense.
+func goldLead(ps []game.Player) int {
+	lead := 0
+	for _, p := range ps {
+		switch {
+		case p.NetWorth == 0:
+			return 0
+		case p.Team == game.Radiant:
+			lead += p.NetWorth
+		default:
+			lead -= p.NetWorth
+		}
+	}
+	return lead
 }
 
 func (c *collector) player(slot int, now float64) game.Player {

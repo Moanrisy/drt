@@ -188,3 +188,14 @@ func TestNameIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestGoldLead(t *testing.T) {
+	ps := []game.Player{{Team: game.Radiant, NetWorth: 900}, {Team: game.Dire, NetWorth: 600}}
+	if got := goldLead(ps); got != 300 {
+		t.Errorf("lead = %d, want 300", got)
+	}
+	ps[1].NetWorth = 0
+	if got := goldLead(ps); got != 0 {
+		t.Errorf("lead with a missing value = %d, want 0", got)
+	}
+}
