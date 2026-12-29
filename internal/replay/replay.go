@@ -38,7 +38,7 @@ func Load(ctx context.Context, path string, onProgress func(float64)) (*game.Tim
 
 func load(ctx context.Context, r io.Reader, name string, size int64, onProgress func(float64)) (*game.Timeline, error) {
 	in := &countingReader{ctx: ctx, r: r}
-	demo, closeDemo, err := openDemo(in)
+	demo, closeDemo, err := openDemo(in, size)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -118,6 +118,7 @@ func parse(demo io.Reader, step func() error) (c *collector, err error) {
 		return nil
 	})
 	if err = p.Start(); err == nil {
+		c.eof = true
 		c.endOfTick()
 	}
 	return c, err

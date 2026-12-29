@@ -18,6 +18,9 @@ const (
 	sampleEvery = .5
 	// preGame is how long after the heroes spawn the horn normally sounds.
 	preGame = 90
+	// ancientWait is how many seconds after the match is decided the losing
+	// ancient may still fall. It takes about two when a team concedes.
+	ancientWait = 5
 )
 
 // Values of m_nGameState.
@@ -45,6 +48,7 @@ type slotState struct {
 	index  int // in the player resource, -1 when unused
 	keys   slotKeys
 	name   string
+	kills  int
 	deaths int
 	items  []string
 }
@@ -54,9 +58,10 @@ type building struct {
 	game.Building
 }
 
-type death struct {
-	tick, victim int
-	time         float64
+// score is one kill or death added to a player's scoreboard line.
+type score struct {
+	tick, slot int
+	time       float64
 }
 
 // chat is a chat-wheel style announcement, which names the killers.
@@ -88,13 +93,16 @@ type collector struct {
 	started bool
 	ended   bool
 	endTick int // tick at which the post-game state began, 0 before
+	endTime float64
+	eof     bool // no more ticks will come
 
 	info   game.Info
 	idLow  uint32 // low half of the match ID, all that the game rules yield
 	horn   float64
 	next   float64
 	snaps  []game.Snapshot
-	deaths []death
+	kills  []score
+	deaths []score
 	chats  []chat
 	events []game.Event // buildings, with server times
 	falls  []fall
@@ -190,8 +198,12 @@ func (c *collector) onChat(m *dota.CDOTAUserMsg_ChatEvent) error {
 	return nil
 }
 
-// clock is the server's game time in seconds, which stands still in pauses.
+// clock is the server's game time in seconds, which stands still in pauses
+// and once the match is decided.
 func (c *collector) clock() float64 {
+	if c.endTick != 0 {
+		return c.endTime
+	}
 	t := c.tick
 	if on, _ := c.rules.GetBool("m_pGameRules.m_bGamePaused"); on {
 		if s := c.rule("m_nPauseStartTick"); s > 0 {
@@ -217,7 +229,7 @@ func (c *collector) endOfTick() {
 	}
 	c.started = true
 	now := c.clock()
-	c.countDeaths(now)
+	c.countScores(now)
 
 	if t, ok := c.rules.GetFloat32("m_pGameRules.m_flGameStartTime"); ok && t > 0 {
 		c.horn = float64(t)
@@ -229,10 +241,10 @@ func (c *collector) endOfTick() {
 		// The ancient's entity dies a moment after the match is decided; wait
 		// for it so that the last snapshot shows it down.
 		if c.endTick == 0 {
-			c.endTick = c.tick
+			c.endTick, c.endTime = c.tick, now
 			c.readInfo()
 		}
-		if !c.ancientDown() && c.tick < c.endTick+int(c.tickRate) {
+		if c.awaitAncient() {
 			return
 		}
 		c.snaps = append(c.snaps, c.snapshot(now))
@@ -249,13 +261,13 @@ func (c *collector) endOfTick() {
 	c.next = (math.Floor(now/sampleEvery) + 1) * sampleEvery
 }
 
-func (c *collector) ancientDown() bool {
+func (c *collector) awaitAncient() bool {
 	for _, b := range c.buildings {
 		if b.Kind == game.Ancient && !b.Alive {
-			return true
+			return false
 		}
 	}
-	return false
+	return !c.eof && c.tick < c.endTick+int(ancientWait*c.tickRate)
 }
 
 // ready reports whether every picked hero is on the map. Once the horn has
@@ -331,17 +343,20 @@ func (c *collector) hero(s *slotState) *manta.Entity {
 	return e
 }
 
-func (c *collector) countDeaths(now float64) {
+func (c *collector) countScores(now float64) {
 	for i := range c.slots {
 		s := &c.slots[i]
 		if s.index < 0 {
 			continue
 		}
-		n := num(c.resource, s.keys.deaths)
-		if n > s.deaths {
-			c.deaths = append(c.deaths, death{c.tick, i, now})
+		kills, deaths := num(c.resource, s.keys.kills), num(c.resource, s.keys.deaths)
+		for range kills - s.kills {
+			c.kills = append(c.kills, score{c.tick, i, now})
 		}
-		s.deaths = n
+		if deaths > s.deaths {
+			c.deaths = append(c.deaths, score{c.tick, i, now})
+		}
+		s.kills, s.deaths = kills, deaths
 	}
 }
 
@@ -450,7 +465,7 @@ func (c *collector) item(hero *manta.Entity, key string) string {
 }
 
 func (c *collector) entityName(e *manta.Entity) string {
-	i, ok := e.GetInt32("m_pEntity.m_nameStringTableIndex")
+	i, ok := nameIndex(e)
 	if !ok {
 		return ""
 	}
@@ -521,15 +536,25 @@ func (c *collector) allEvents() []game.Event {
 		}
 	}
 	used := make([]bool, len(c.chats))
+	credited := make([]bool, len(c.kills))
 	for _, d := range c.deaths {
-		e := game.Event{Time: d.time, Kind: game.EventKill, Team: 1 - game.Team(d.victim/5), Killer: -1, Victim: d.victim}
+		e := game.Event{Time: d.time, Kind: game.EventKill, Team: 1 - game.Team(d.slot/5), Killer: -1, Victim: d.slot}
 		for i, m := range c.chats {
 			if used[i] || m.kind != dota.DOTA_CHAT_MESSAGE_CHAT_MESSAGE_HERO_KILL ||
-				math.Abs(float64(m.tick-d.tick)) > c.tickRate || c.slotOf(m.p1) != d.victim {
+				math.Abs(float64(m.tick-d.tick)) > c.tickRate || c.slotOf(m.p1) != d.slot {
 				continue
 			}
 			used[i] = true
-			e.Killer = c.slotOn(m.p2, e.Team) // -1 for creeps, towers and denies
+			// After a kill by creeps or a tower the first player named only
+			// helped, so the scoreboard has to confirm the kill.
+			killer := c.slotOn(m.p2, e.Team) // -1 for denies
+			for j, k := range c.kills {
+				if !credited[j] && k.slot == killer && k.tick == d.tick {
+					credited[j] = true
+					e.Killer = killer
+					break
+				}
+			}
 			break
 		}
 		evs = append(evs, e)

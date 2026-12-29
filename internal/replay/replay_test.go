@@ -44,7 +44,7 @@ func bz2(t *testing.T) []byte {
 
 func TestOpenDemoDetectsByContent(t *testing.T) {
 	for name, in := range map[string][]byte{"raw": header(), "zstd": zst(t, header()), "bzip2": bz2(t)} {
-		r, done, err := openDemo(bytes.NewReader(in))
+		r, done, err := openDemo(bytes.NewReader(in), int64(len(in)))
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -164,6 +164,27 @@ func TestGuessMatchID(t *testing.T) {
 		c := collector{idLow: uint32(id & 0xffffffff)}
 		if c.guessMatchID(name); c.info.MatchID != want {
 			t.Errorf("%q: got %d, want %d", name, c.info.MatchID, want)
+		}
+	}
+}
+
+type props map[string]int32
+
+func (p props) GetInt32(key string) (int32, bool) { v, ok := p[key]; return v, ok }
+
+// Replays from before 2025 spell the property differently.
+func TestNameIndex(t *testing.T) {
+	for _, c := range []struct {
+		in   props
+		want int32
+		ok   bool
+	}{
+		{props{"m_pEntity.m_nameStringTableIndex": 7}, 7, true},
+		{props{"m_pEntity.m_nameStringableIndex": 8}, 8, true},
+		{props{}, 0, false},
+	} {
+		if got, ok := nameIndex(c.in); got != c.want || ok != c.ok {
+			t.Errorf("%v: got %d, %v", c.in, got, ok)
 		}
 	}
 }

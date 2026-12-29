@@ -27,6 +27,15 @@ func num(e *manta.Entity, key string) int {
 	return 0
 }
 
+// nameIndex finds an entity's name in the EntityNames table. Older replays
+// have the property under a misspelt name.
+func nameIndex(e interface{ GetInt32(string) (int32, bool) }) (int32, bool) {
+	if i, ok := e.GetInt32("m_pEntity.m_nameStringTableIndex"); ok {
+		return i, true
+	}
+	return e.GetInt32("m_pEntity.m_nameStringableIndex")
+}
+
 // position returns world coordinates with the map's centre at 0,0. The game
 // sends them as a 128-unit cell plus an offset.
 func position(e *manta.Entity) (x, y float64, ok bool) {

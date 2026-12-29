@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,6 +41,8 @@ type odMatch struct {
 	Objectives   []struct {
 		Type string `json:"type"`
 		Time int    `json:"time"`
+		Key  any    `json:"key"`  // a string for buildings
+		Slot *int   `json:"slot"` // of a killing player
 	} `json:"objectives"`
 	Players []struct {
 		HeroID   int `json:"hero_id"`
@@ -149,6 +152,24 @@ func TestRealReplay(t *testing.T) {
 			t.Logf("%6.1f team %d killer %d %s", e.Time, e.Team, e.Killer, e.Text)
 		}
 	}
+	// The events must add up to the scoreboard.
+	var by, of [10]int
+	for _, e := range tl.Events() {
+		if e.Kind == game.EventKill {
+			of[e.Victim]++
+			if e.Killer >= 0 {
+				by[e.Killer]++
+			}
+		}
+	}
+	for i, p := range last.Players {
+		if p.Slot != i || by[i] != p.Kills || of[i] != p.Deaths {
+			t.Errorf("slot %d: events say %d kills and %d deaths, scoreboard %d and %d", p.Slot, by[i], of[i], p.Kills, p.Deaths)
+		}
+	}
+	if from > -45 {
+		t.Errorf("starts at %v, want well before the horn", from)
+	}
 	if kills != deaths {
 		t.Errorf("%d kill events for %d deaths", kills, deaths)
 	}
@@ -184,6 +205,30 @@ func checkMatch(t *testing.T, tl *game.Timeline, last game.Snapshot) {
 	if last.RadiantScore != m.RadiantScore || last.DireScore != m.DireScore {
 		t.Errorf("score %d-%d, want %d-%d", last.RadiantScore, last.DireScore, m.RadiantScore, m.DireScore)
 	}
+	for _, o := range m.Objectives {
+		if o.Type != "building_kill" {
+			continue
+		}
+		key, _ := o.Key.(string)
+		if !slices.ContainsFunc(tl.Events(), func(e game.Event) bool {
+			text := ""
+			for _, k := range []game.BuildingKind{game.Tower, game.Barracks, game.Ancient} {
+				for _, team := range []game.Team{game.Radiant, game.Dire} {
+					if strings.Contains(key, "badguys") != (team == game.Dire) {
+						continue
+					}
+					// OpenDota does not say which of the two tier 4 towers fell.
+					if want := buildingText(k, team, key); want == e.Text || strings.HasSuffix(key, "tower4") && strings.HasSuffix(e.Text, " tier 4 tower destroyed") && e.Team != team {
+						text = e.Text
+					}
+				}
+			}
+			return e.Kind == game.EventBuilding && text != "" &&
+				(e.Killer < 0 || o.Slot != nil && *o.Slot == e.Killer) && math.Abs(e.Time-float64(o.Time)) < 2
+		}) {
+			t.Errorf("fall of %s at %d missing", key, o.Time)
+		}
+	}
 	near := func(a, b int, frac, abs float64) bool {
 		return math.Abs(float64(a-b)) <= math.Max(abs, frac*float64(b))
 	}
@@ -198,7 +243,9 @@ func checkMatch(t *testing.T, tl *game.Timeline, last game.Snapshot) {
 			t.Errorf("slot %d: K/D/A/LH/DN/level %v, want %v", i, got, want)
 		}
 		if !near(p.NetWorth, w.NetWorth, .03, 150) || !near(p.Gold, w.Gold, .03, 150) ||
-			!near(p.GPM, w.GPM, .03, 5) || !near(p.XPM, w.XPM, .03, 5) {
+			!near(p.GPM, w.GPM, .03, 5) ||
+			// The replay stops counting at level 30, the web API does not.
+			!(near(p.XPM, w.XPM, .03, 5) || p.Level == 30 && p.XPM < w.XPM) {
 			t.Errorf("slot %d: NW/gold/GPM/XPM %d %d %d %d, want %d %d %d %d", i,
 				p.NetWorth, p.Gold, p.GPM, p.XPM, w.NetWorth, w.Gold, w.GPM, w.XPM)
 		}
@@ -215,7 +262,12 @@ func checkMatch(t *testing.T, tl *game.Timeline, last game.Snapshot) {
 		for _, k := range w.KillsLog {
 			h, _ := heroes.ByKey(k.Key)
 			if !slices.ContainsFunc(tl.Events(), func(e game.Event) bool {
-				return e.Kind == game.EventKill && e.Killer == i && last.Players[e.Victim].HeroID == h.ID &&
+				// A deny is in the log too, but nobody's kill.
+				killer := i
+				if e.Victim >= 0 && e.Victim/5 == i/5 {
+					killer = -1
+				}
+				return e.Kind == game.EventKill && e.Killer == killer && last.Players[e.Victim].HeroID == h.ID &&
 					math.Abs(e.Time-float64(k.Time)) < 2
 			}) {
 				t.Errorf("slot %d: kill of %s at %d missing", i, k.Key, k.Time)
@@ -260,7 +312,7 @@ func TestRealReplayUncompressed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	r, done, err := openDemo(f)
+	r, done, err := openDemo(f, -1)
 	if err != nil {
 		t.Fatal(err)
 	}

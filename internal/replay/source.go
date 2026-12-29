@@ -42,10 +42,11 @@ func (c *countingReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// openDemo returns the uncompressed .dem stream inside r. Compression is
-// detected by content because Valve serves zstd data under a .bz2 name.
+// openDemo returns the uncompressed .dem stream inside r, which holds size
+// bytes, guarded against damaged message sizes. Compression is detected by
+// content because Valve serves zstd data under a .bz2 name.
 // The returned func releases the decoder.
-func openDemo(r io.Reader) (io.Reader, func(), error) {
+func openDemo(r io.Reader, size int64) (io.Reader, func(), error) {
 	closer := func() {}
 	in := bufio.NewReaderSize(r, 256<<10)
 	head, err := in.Peek(4)
@@ -57,6 +58,7 @@ func openDemo(r io.Reader) (io.Reader, func(), error) {
 	}
 
 	out := in
+	demoSize := int64(-1)
 	switch {
 	case bytes.HasPrefix(head, magicZstd):
 		z, err := zstd.NewReader(in, zstd.WithDecoderMaxWindow(maxZstdWindow))
@@ -67,12 +69,14 @@ func openDemo(r io.Reader) (io.Reader, func(), error) {
 		out = bufio.NewReaderSize(z, 256<<10)
 	case bytes.HasPrefix(head, magicBzip2):
 		out = bufio.NewReaderSize(bzip2.NewReader(in), 256<<10)
+	default:
+		demoSize = size
 	}
 
 	head, err = out.Peek(len(magicSource2))
 	switch {
 	case bytes.Equal(head, magicSource2):
-		return out, closer, nil
+		return newFrameGuard(out, demoSize), closer, nil
 	case bytes.Equal(head, magicSource1):
 		err = errors.New("replay is from before Dota 2 Reborn (2015), which is not supported")
 	case err == nil || err == io.EOF:
