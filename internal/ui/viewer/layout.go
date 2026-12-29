@@ -23,15 +23,20 @@ const (
 	minLogRows = 3
 	// Half blocks make 16 by 8 cells a square picture.
 	portraitW, portraitH = 16, 8
+	pictureW, pictureH   = 8, 4
 	minDetailW           = 30
 	maxStats             = 56 // the map gets any width beyond this first
 )
 
-var (
-	muted  = lipgloss.NewStyle().Foreground(theme.Muted)
-	text   = lipgloss.NewStyle().Foreground(theme.Text)
-	border = lipgloss.NewStyle().Foreground(theme.Border)
-)
+var muted, text, border lipgloss.Style
+
+func init() {
+	theme.Styles(func() {
+		muted = lipgloss.NewStyle().Foreground(theme.Muted)
+		text = lipgloss.NewStyle().Foreground(theme.Text)
+		border = lipgloss.NewStyle().Foreground(theme.Border)
+	})
+}
 
 func (m Model) tooSmall() bool { return m.width < minWidth || m.height < minHeight }
 
@@ -61,12 +66,12 @@ func (m Model) View() string {
 	if m.help {
 		body = center(helpText(), w, bodyH)
 	}
-	return strings.Join([]string{
+	return mapview.Settle(strings.Join([]string{
 		fit(panels.Header(snap, info, m.status(), w), w, 1),
 		body,
 		fit(bar, w, 1),
 		fit(m.hints(w), w, 1),
-	}, "\n")
+	}, "\n"))
 }
 
 func (m Model) emptyText(info game.Info) string {
@@ -154,8 +159,12 @@ func (m Model) mapView(s game.Snapshot, w, h int) string {
 func (m Model) stats(s game.Snapshot, info game.Info, events []game.Event, w, h int, withLog bool) string {
 	p, hasDetail := playerAt(s, m.selected)
 	hasDetail = hasDetail && !info.Limited
-	portrait, detailH := "", detailRows
-	if hasDetail && m.faces && p.HeroID != 0 && w >= portraitW+2+minDetailW && h > tableRows+portraitH {
+	portrait, faceW, detailH := "", portraitW, detailRows
+	if hasDetail && m.faces && p.HeroID != 0 && mapview.Pictures() {
+		if faceW = pictureW; w >= faceW+2+minDetailW && h > tableRows+pictureH {
+			portrait = strings.Join(mapview.Picture(p, pictureW, pictureH, false), "\n")
+		}
+	} else if hasDetail && m.faces && p.HeroID != 0 && w >= portraitW+2+minDetailW && h > tableRows+portraitH {
 		if portrait = mapview.Portrait(p.HeroID, portraitW, portraitH); portrait != "" {
 			detailH = portraitH
 		}
@@ -181,8 +190,8 @@ func (m Model) stats(s game.Snapshot, info game.Info, events []game.Event, w, h 
 		n := min(left, detailH+1)
 		detail := ""
 		if portrait != "" {
-			dw := w - portraitW - 2
-			detail = lipgloss.JoinHorizontal(lipgloss.Top, fit(portrait, portraitW+2, n-1), fit(panels.Detail(p, dw, n-1), dw, n-1))
+			dw := w - faceW - 2
+			detail = lipgloss.JoinHorizontal(lipgloss.Top, fit(portrait, faceW+2, n-1), fit(panels.Detail(p, dw, n-1), dw, n-1))
 		} else {
 			detail = panels.Detail(p, w, n-1)
 		}

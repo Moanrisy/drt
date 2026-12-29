@@ -101,9 +101,6 @@ func sortKey(p game.Player, c Column) [3]int {
 	return [3]int{p.NetWorth} // Items too: worth is the best measure of items
 }
 
-// statDim is for figures that are neither emphasised nor inactive.
-const statDim = lipgloss.Color("#9AA1AC")
-
 const (
 	statusWidth = 4 // "120s" or "dead"
 	minBar      = 5
@@ -313,7 +310,7 @@ func (l tableLayout) row(p game.Player, selected bool, most int) string {
 			name = heroes.ByID(p.HeroID).Abbr
 		}
 	}
-	nameStyle, main, other := statStyle(theme.Text), statStyle(theme.Text).Bold(true), statStyle(statDim)
+	nameStyle, main, other := statStyle(theme.Text), statStyle(theme.Text).Bold(true), statStyle(theme.Dim)
 	if dead || p.HeroID == 0 {
 		nameStyle, main, other = statStyle(theme.Muted), statStyle(theme.Muted), statStyle(theme.Muted)
 	}
@@ -379,7 +376,7 @@ func (l tableLayout) totals(ps []game.Player, t game.Team) string {
 		if c.col != Level && c.col != Items { // a summed level says nothing
 			text = cellText(sum, c.col, c.width)
 		}
-		b.WriteString(strings.Repeat(" ", l.gap) + statStyle(statDim).Render(c.align(text)))
+		b.WriteString(strings.Repeat(" ", l.gap) + statStyle(theme.Dim).Render(c.align(text)))
 		if i == 0 && l.bar > 0 {
 			b.WriteString(strings.Repeat(" ", 1+l.bar))
 		}

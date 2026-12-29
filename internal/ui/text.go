@@ -24,16 +24,20 @@ import (
 	"github.com/ronaudinho/drt/internal/theme"
 )
 
-var (
-	textStyle    = lipgloss.NewStyle().Foreground(theme.Text)
-	mutedStyle   = lipgloss.NewStyle().Foreground(theme.Muted)
-	accentStyle  = lipgloss.NewStyle().Foreground(theme.Accent)
-	borderStyle  = lipgloss.NewStyle().Foreground(theme.Border)
-	radiantStyle = lipgloss.NewStyle().Foreground(theme.Radiant)
-	direStyle    = lipgloss.NewStyle().Foreground(theme.Dire)
-	errorStyle   = direStyle
-	boldStyle    = textStyle.Bold(true)
-)
+var textStyle, mutedStyle, accentStyle, borderStyle, radiantStyle, direStyle, errorStyle, boldStyle lipgloss.Style
+
+func init() {
+	theme.Styles(func() {
+		textStyle = lipgloss.NewStyle().Foreground(theme.Text)
+		mutedStyle = lipgloss.NewStyle().Foreground(theme.Muted)
+		accentStyle = lipgloss.NewStyle().Foreground(theme.Accent)
+		borderStyle = lipgloss.NewStyle().Foreground(theme.Border)
+		radiantStyle = lipgloss.NewStyle().Foreground(theme.Radiant)
+		direStyle = lipgloss.NewStyle().Foreground(theme.Dire)
+		errorStyle = direStyle
+		boldStyle = textStyle.Bold(true)
+	})
+}
 
 // clean makes text from the internet safe to print on one line.
 func clean(s string) string {

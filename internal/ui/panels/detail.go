@@ -71,12 +71,12 @@ func detailLines(p game.Player, w, h int) []detailLine {
 		case p.MaxHP > 0:
 			state = text.Render(fmt.Sprintf("%d/%d HP", p.HP, p.MaxHP)) + "  "
 		}
-		return []detailLine{{title + "  " + state + statStyle(statDim).Render(
+		return []detailLine{{title + "  " + state + statStyle(theme.Dim).Render(
 			fmt.Sprintf("%s  %s  Lvl %d", kdaText(p), thousands(p.NetWorth), p.Level)), 0}}
 	}
 
 	lines := []detailLine{
-		{justify(title, statStyle(statDim).Render("Level "+strconv.Itoa(p.Level)), w), 0},
+		{justify(title, statStyle(theme.Dim).Render("Level "+strconv.Itoa(p.Level)), w), 0},
 		{player, 7},
 	}
 	if isDead(p) {
@@ -104,7 +104,7 @@ func detailLines(p game.Player, w, h int) []detailLine {
 
 	grid := itemGrid(p, w)
 	if len(lines)+len(grid) > h {
-		return append(lines, detailLine{statStyle(statDim).Render(itemList(p.Items, w)), 4})
+		return append(lines, detailLine{statStyle(theme.Dim).Render(itemList(p.Items, w)), 4})
 	}
 	lines = append(lines, detailLine{"", 9})
 	for _, g := range grid {
@@ -172,7 +172,7 @@ func itemGrid(p game.Player, w int) []string {
 		for k := i; k < i+perLine; k++ {
 			name, st := "-", statStyle(theme.Border)
 			if k < len(p.Items) && p.Items[k] != "" {
-				name, st = statClean(heroes.ItemName(p.Items[k])), statStyle(statDim)
+				name, st = statClean(heroes.ItemName(p.Items[k])), statStyle(theme.Dim)
 			}
 			cells = append(cells, st.Render(statPad(name, cw)))
 		}
@@ -180,7 +180,7 @@ func itemGrid(p game.Player, w int) []string {
 	}
 	if p.NeutralItem != "" {
 		lines = append(lines, statStyle(theme.Muted).Render("Neutral  ")+
-			statStyle(statDim).Render(statClean(heroes.ItemName(p.NeutralItem))))
+			statStyle(theme.Dim).Render(statClean(heroes.ItemName(p.NeutralItem))))
 	}
 	return lines
 }

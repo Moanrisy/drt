@@ -141,7 +141,7 @@ func (c *canvas) heroes(ps []game.Player, o Options) bool {
 
 func (c *canvas) hero(p game.Player, sel, faces bool) {
 	col, row := c.locate(p.X, p.Y)
-	if faces && p.Alive && c.w >= 50 && c.h >= 22 && c.face(p, sel, col, row) {
+	if faces && p.Alive && FacesFit(c.w, c.h) && c.face(p, sel, col, row) {
 		return
 	}
 	cells, dot := label(p, sel)
@@ -159,7 +159,7 @@ func (c *canvas) hero(p game.Player, sel, faces bool) {
 // comes first, so in a row of touching labels each name follows its own dot.
 func label(p game.Player, sel bool) (cells []cell, dotAt int) {
 	t := side(p.Team)
-	dot := cell{r: '●', fg: theme.Player(p.Slot), bg: teamTint[t]}
+	dot := cell{r: '●', fg: theme.PlayerOnMap(p.Slot), bg: teamTint[t]}
 	if t == 1 && lipgloss.ColorProfile() == termenv.Ascii {
 		dot.r = '○' // no colour to tell the sides apart
 	}
@@ -189,6 +189,9 @@ func label(p game.Player, sel bool) (cells []cell, dotAt int) {
 // face draws a portrait under the hero's usual label, reporting false if
 // there is none or no room. Small faces look alike, so the label stays on.
 func (c *canvas) face(p game.Player, sel bool, col, row int) bool {
+	if Pictures() {
+		return c.picture(p, sel, col, row)
+	}
 	w, h := 4, 2
 	if c.w >= 60 && c.h >= 24 {
 		w, h = 6, 3
@@ -217,6 +220,26 @@ func (c *canvas) face(p game.Player, sel bool, col, row int) bool {
 	}
 	for i, line := range art {
 		c.cells[(y+1+i)*c.w+x] = cell{raw: line, span: w}
+	}
+	return true
+}
+
+// picture draws the real minimap icon, which needs no label.
+func (c *canvas) picture(p game.Player, sel bool, col, row int) bool {
+	w, h := 4, 2
+	if c.w >= 90 && c.h >= 40 {
+		w, h = 6, 3
+	}
+	art := Picture(p, w, h, sel)
+	if art == nil {
+		return false
+	}
+	x, y, ok := c.place(col, row-h/2, w, h, w/2)
+	if !ok {
+		return false
+	}
+	for i, line := range art {
+		c.cells[(y+i)*c.w+x] = cell{raw: line, span: w}
 	}
 	return true
 }

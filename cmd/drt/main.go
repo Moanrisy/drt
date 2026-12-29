@@ -41,6 +41,8 @@ return. While typing in a text field, use ctrl+b.
 Settings from the environment:
   STEAM_API_KEY        free key for live positions and stats
   DRT_REPLAY_DIR       folder where replays are kept
+  DRT_PICTURES         1 or 0 to force real hero icons on or off
+  DRT_THEME            light or dark, if the colours do not suit the terminal
 `
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -64,8 +66,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		o.Warning = err.Error() // cfg still has usable defaults
 	}
+	adaptToTerminal()
 	// Bubble Tea puts the terminal back on a normal exit, error or panic.
-	p := tea.NewProgram(ui.New(deps(cfg), o), tea.WithAltScreen(), tea.WithMouseCellMotion())
+	p := tea.NewProgram(ui.New(deps(cfg), o), tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(frameWriter{os.Stdout}))
 	last, err := p.Run()
 	if m, ok := last.(ui.Model); ok {
 		m.Close()

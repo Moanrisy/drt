@@ -12,6 +12,10 @@ go build -o build/drt.exe ./cmd/drt
 
 Use a terminal with 24-bit colour, such as Windows Terminal. 120x40 or larger is comfortable; 80x24 works.
 
+With Windows Terminal 1.22 or newer the hero icons are real images; elsewhere they are drawn with
+coloured blocks. Colours follow the terminal's light or dark background. To override what was
+detected, set `DRT_PICTURES` to `1` or `0` and `DRT_THEME` to `light` or `dark`.
+
 ## Use
 
 ```
@@ -42,7 +46,7 @@ tournaments. It has no health, mana or GPM/XPM.
 | `+` `-` | speed, 0.5x to 16x |
 | `s`, `1`-`7`, `r` | sort column, pick column, reverse |
 | `↑` `↓` | select a hero |
-| `f` | hero faces or dots |
+| `f` | minimap hero icons or dots |
 | `m` `t` `l` | map only, stats only, event log |
 | `G` / End | end of replay, or back to live |
 | `?` | help |
